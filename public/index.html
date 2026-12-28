@@ -42,7 +42,7 @@
         <button class="nav-btn" data-tab="Guardados" type="button">
           Guardados <span id="badgeGuardadosDesk" class="count-pill hidden">0</span>
         </button>
-        <button class="nav-btn" data-tab="Transparencia" type="button">Metodología</button>
+        <button class="nav-btn" data-tab="Transparencia" type="button">Metodología y Legal</button>
       </nav>
     </div>
 
@@ -140,40 +140,184 @@
   <!-- Vista Guardados -->
   <main id="vistaGuardados" class="shell page-section hidden"></main>
 
-  <!-- Vista Metodología y Transparencia -->
+  <!-- Vista Metodología, Transparencia y Marco Legal -->
   <main id="vistaTransparencia" class="shell page-section hidden">
     <article class="editorial-doc">
-      <p class="doc-kicker">POLÍTICA EDITORIAL Y CUMPLIMIENTO</p>
-      <h2>Transparencia, Metodología y Bajas Rápidas</h2>
+      <p class="doc-kicker">TRANSPARENCIA, TÉRMINOS DE USO Y PRIVACIDAD</p>
+      <h2>Marco Legal, Metodología y Canal de Bajas</h2>
       <p class="doc-lead">
-        <strong>Radar AR</strong> no es un medio de comunicación ni redacta noticias propias. Indexa titulares,
-        metadatos geográficos y enlaces directos hacia fuentes argentinas auditadas bajo Lista Blanca
-        (<strong>Nivel A</strong>: organismos oficiales; <strong>Nivel B</strong>: prensa con dirección responsable identificable).
+        <strong>Radar AR</strong> (<code>radar-ar.com.ar</code>) es un motor de indexación y comparación algorítmica de
+        titulares públicos y enlaces directos hacia fuentes argentinas auditadas. No es un medio de comunicación ni
+        redacta noticias propias: opera bajo política de retención cero, transparencia algorítmica y cumplimiento de
+        la legislación nacional y de las 24 jurisdicciones de la República Argentina.
       </p>
+
+      <div class="doc-meta-box">
+        <div>
+          <span class="doc-meta-label">Última actualización</span>
+          <strong>28 de diciembre de 2026</strong>
+        </div>
+        <div>
+          <span class="doc-meta-label">Titular / Operador Responsable</span>
+          <strong>[Completar Nombre o Razón Social · CUIT]</strong>
+        </div>
+        <div>
+          <span class="doc-meta-label">Domicilio legal constituido</span>
+          <strong>[Completar Ciudad y Provincia, República Argentina]</strong>
+        </div>
+        <div>
+          <span class="doc-meta-label">Canal de rectificación y bajas (&lt; 24 hs hábiles)</span>
+          <code>legal@radar-ar.com.ar</code>
+        </div>
+      </div>
 
       <div class="doc-grid">
         <section>
           <h3>Retención cero (Ley 11.723)</h3>
-          <p>No almacenamos ni republicamos artículos completos ni fotografías de prensa. Cada enlace dirige tráfico directo al medio original para sostener la lectura en la fuente.</p>
+          <p>No almacenamos ni republicamos artículos íntegros ni fotografías de prensa. Cada enlace envía tráfico directo al dominio original del medio.</p>
         </section>
         <section>
-          <h3>Semáforo de verificación</h3>
-          <p><strong>Documentado:</strong> fuente oficial más cobertura periodística. <strong>Contrastado:</strong> 2 o más medios independientes sin copia textual. <strong>Fuente única:</strong> cobertura exclusiva sin síntesis de consenso.</p>
+          <h3>Responsabilidad subjetiva (CSJN)</h3>
+          <p>Operamos bajo los criterios de <em>Rodríguez c/ Google</em> y <em>Denegri c/ Google</em>: sin censura previa y con baja diligente ante ilicitud manifiesta o notificación fundada.</p>
         </section>
         <section>
-          <h3>Doctrina Campillay y Ley 26.061</h3>
-          <p>En causas penales sin condena se utiliza modo potencial y atribución explícita de fuente, suprimiendo datos identificatorios de personas menores de edad.</p>
+          <h3>Niñez y Veda Electoral</h3>
+          <p>Supresión inmediata de datos identificatorios de menores (Ley 26.061) y soporte de Modo Veda para elecciones nacionales y provinciales desdobladas.</p>
         </section>
         <section>
-          <h3>Privacidad (Ley 25.326)</h3>
-          <p>No guardamos direcciones IP ni perfiles personales. Tus búsquedas guardadas y tu lista de lectura viven únicamente en el almacenamiento local de tu navegador.</p>
+          <h3>Privacidad por defecto (Ley 25.326)</h3>
+          <p>Sin cuentas de usuario, sin rastreadores publicitarios y sin guardado de IPs. Tus guardados y filtros viven únicamente en tu navegador.</p>
         </section>
       </div>
 
-      <p class="doc-contact">
-        <strong>Canal de Rectificación y Baja (respuesta menor a 24 hs):</strong>
-        <code>legal@radar-ar.com.ar</code>
-      </p>
+      <div class="legal-toolbar">
+        <div>
+          <h3>Texto legal completo (10 cláusulas)</h3>
+          <p>Aplicable en Nación, las 23 Provincias y la Ciudad Autónoma de Buenos Aires.</p>
+        </div>
+        <button type="button" id="btnToggleAcordeones" class="btn-editorial">Expandir todo</button>
+      </div>
+
+      <div class="legal-accordions">
+        <details id="clausula-1" class="legal-accordion" open>
+          <summary>1. Aceptación y naturaleza del servicio (CN y Ley 26.032)</summary>
+          <div class="accordion-body">
+            <p>El acceso, navegación o utilización de <strong>Radar AR</strong> (<code>radar-ar.com.ar</code> y sus subdominios o aplicaciones web progresivas asociadas) implica la aceptación plena y sin reservas de los presentes Términos y Condiciones, de la Política de Privacidad y del Protocolo de Transparencia aquí contenidos. Si el usuario no estuviere de acuerdo con alguna cláusula, deberá abstenerse de utilizar el sitio.</p>
+            <p><strong>Radar AR es un motor de indexación, organización temática y comparación algorítmica de enlaces periodísticos y oficiales de la República Argentina.</strong> No es un medio de comunicación, ni una agencia de noticias, ni una editorial, ni produce periodismo propio ni ejerce control editorial previo sobre los contenidos publicados por terceros. Su función se limita a recopilar metadatos públicos sindicados (canales RSS/Atom abiertos), agrupar coberturas sobre un mismo acontecimiento de interés público y redirigir directamente al usuario hacia el dominio del medio o ente oficial emisor.</p>
+            <p>El servicio se ofrece de forma libre y gratuita con finalidad informativa, educativa y de transparencia cívica, bajo el amparo de los artículos 14, 32 y 75 inciso 22 de la Constitución Nacional, el artículo 13 de la Convención Americana sobre Derechos Humanos y la <strong>Ley Nacional N° 26.032</strong>.</p>
+          </div>
+        </details>
+
+        <details id="clausula-2" class="legal-accordion">
+          <summary>2. Metodología de indexación y transparencia algorítmica (CSJN Denegri y AAIP)</summary>
+          <div class="accordion-body">
+            <p>En cumplimiento de los principios de transparencia algorítmica destacados por la Corte Suprema de Justicia de la Nación (<em>"Denegri c/ Google"</em>, Fallos 345:482) y de las directrices de la Agencia de Acceso a la Información Pública (AAIP), Radar AR informa abiertamente cómo procesa la información:</p>
+            <ul>
+              <li><strong>Lista Blanca Auditada:</strong> Solo se indexan fuentes verificadas por criterios objetivos de trazabilidad: <strong>Nivel A</strong> (organismos públicos nacionales, provinciales, municipales o judiciales de las 24 jurisdicciones) y <strong>Nivel B</strong> (medios con dominio verificable, dirección editorial identificable y publicación periódica).</li>
+              <li><strong>Ordenamiento y agrupación:</strong> Las historias se agrupan automáticamente por similitud léxica y temporal de titulares públicos. El orden por defecto prioriza la cantidad de fuentes independientes y la actualidad, pudiendo el usuario reordenar o filtrar libremente por provincia, categoría, fecha, nivel de verificación, acceso libre o medio.</li>
+              <li><strong>Semáforo de verificación (alcance técnico):</strong> <em>Documentado</em> (fuente oficial + prensa), <em>Contrastado</em> (2 o más medios independientes sin copia textual automática), <em>Fuente única</em> (cobertura exclusiva sin síntesis de consenso) y <em>Aviso de gacetilla o réplica</em> (alta similitud textual detectada automáticamente). Ninguna etiqueta constituye certificación judicial de veracidad ni reemplaza la lectura del medio original.</li>
+              <li><strong>Síntesis comparativas asistidas por IA (cuando estén activas):</strong> Radar AR puede generar resúmenes orientativos (consenso fáctico, diferencias de enfoque o datos exclusivos) estrictamente acotados a los metadatos públicos de 2 o más fuentes independientes. Todo contenido asistido por IA es meramente auxiliar, puede contener imprecisiones automatizadas y no constituye opinión editorial ni asesoramiento profesional. En todos los casos prevalece el texto íntegro del medio original.</li>
+            </ul>
+          </div>
+        </details>
+
+        <details id="clausula-3" class="legal-accordion">
+          <summary>3. Propiedad intelectual, retención cero y marcas (Leyes 11.723 y 22.362)</summary>
+          <div class="accordion-body">
+            <p>Radar AR respeta íntegramente los derechos de autor de periodistas, medios, agencias y fotógrafos conforme la <strong>Ley N° 11.723</strong> y los tratados internacionales vigentes:</p>
+            <ul>
+              <li><strong>Política de Retención Cero:</strong> No almacenamos, reproducimos ni republicamos artículos íntegros, crónicas completas, columnas pagas ni fotografías o material audiovisual de prensa.</li>
+              <li><strong>Citas mínimas y atribución obligatoria:</strong> Únicamente se muestran el titular público, metadatos técnicos, un extracto mínimo provisto por el canal RSS abierto del propio medio y el hipervínculo directo al artículo original (arts. 10 y 28, Ley 11.723).</li>
+              <li><strong>Tráfico directo y respeto a muros de pago (Paywalls):</strong> No eludimos ni facilitamos la elusión de suscripciones pagas ni utilizamos marcos (<em>framing</em>) que oculten al editor. Los enlaces abren el dominio oficial del medio, pudiendo incluir parámetros de atribución (<code>utm_source=radar_ar</code>) salvo solicitud en contrario del editor.</li>
+              <li><strong>Uso nominativo de marcas:</strong> Los nombres de diarios, revistas y organismos figuran exclusivamente a título informativo y nominativo (Ley 22.362). Todos los signos distintivos pertenecen a sus respectivos titulares.</li>
+              <li><strong>Propiedad de la plataforma:</strong> El diseño, código propio, base de datos y marca <strong>Radar AR</strong> pertenecen a su titular. Queda prohibido el raspado masivo automatizado (<em>scraping</em> abusivo) sobre los endpoints de la plataforma.</li>
+            </ul>
+          </div>
+        </details>
+
+        <details id="clausula-4" class="legal-accordion">
+          <summary>4. Exclusión y limitación de responsabilidad por contenidos de terceros</summary>
+          <div class="accordion-body">
+            <p>De conformidad con el régimen de responsabilidad subjetiva fijado por la Corte Suprema de Justicia de la Nación en <em>"Rodríguez, María Belén c/ Google Inc."</em> (Fallos 337:1174) y <em>"Denegri, Natalia c/ Google Inc."</em> (Fallos 345:482), el artículo 113 del Código Penal (texto según Ley 26.551) y la Doctrina <em>Campillay</em>:</p>
+            <ul>
+              <li><strong>Responsabilidad exclusiva del emisor original:</strong> La veracidad, exactitud, legalidad, licitud de imágenes y eventuales errores u omisiones corresponden exclusivamente al medio u organismo que redactó y publicó la noticia.</li>
+              <li><strong>Inexistencia de monitoreo previo obligatorio:</strong> Radar AR no controla previamente el contenido interno de los sitios enlazados ni responde por cambios posteriores, enlaces caídos o políticas de terceros fuera de <code>radar-ar.com.ar</code>.</li>
+              <li><strong>Asuntos de interés público y causas judiciales:</strong> Toda referencia a investigaciones o procesos penales sin sentencia firme respeta el principio de inocencia, atribuye expresamente la fuente y evita afirmaciones asertivas de culpabilidad (arts. 109–113 CP y arts. 51–52 CCyCN).</li>
+              <li><strong>Disponibilidad técnica:</strong> El servicio se brinda <em>"tal cual está"</em>. El titular no garantiza disponibilidad ininterrumpida ni responde por demoras en RSS externos, caídas de infraestructura en la nube o decisiones personales, financieras o jurídicas adoptadas a partir de las noticias indexadas.</li>
+            </ul>
+          </div>
+        </details>
+
+        <details id="clausula-5" class="legal-accordion">
+          <summary>5. Protección reforzada de niñas, niños y adolescentes (Ley 26.061 y leyes provinciales)</summary>
+          <div class="accordion-body">
+            <p>En estricto cumplimiento del <strong>artículo 22 de la Ley Nacional N° 26.061</strong> y de las leyes provinciales y de la Ciudad Autónoma de Buenos Aires de Protección Integral de los Derechos de Niñas, Niños y Adolescentes, Radar AR prohíbe la indexación de titulares o extractos que expongan o divulguen datos que permitan identificar directa o indirectamente a personas menores de edad en contextos que lesionen su dignidad, intimidad o reputación.</p>
+            <p>Ante cualquier detección o aviso fundado sobre un titular que vulnere esta protección, Radar AR procederá a su <strong>supresión o anonimización inmediata</strong> sin requerir orden judicial previa.</p>
+          </div>
+        </details>
+
+        <details id="clausula-6" class="legal-accordion">
+          <summary>6. Régimen electoral nacional y de las 24 jurisdicciones (Modo Veda)</summary>
+          <div class="accordion-body">
+            <p>Radar AR respeta las restricciones informativas establecidas por el <strong>Código Electoral Nacional (Ley 19.945, art. 71)</strong>, la <strong>Ley de Financiamiento de los Partidos Políticos (Ley 26.215, arts. 44 ter a quinquies)</strong>, las acordadas vigentes de la Cámara Nacional Electoral y los <strong>códigos y leyes electorales de las 23 provincias argentinas y la Ciudad Autónoma de Buenos Aires</strong> cuando se celebren comicios locales desdoblados.</p>
+            <p>Durante los períodos de prohibición legal (veda de difusión de encuestas y sondeos desde los 8 días previos a los comicios nacionales, veda general desde las 48 horas previas hasta 3 horas después del cierre, y plazos locales equivalentes), Radar AR puede activar su <strong>Modo Veda Electoral</strong> para ocultar automáticamente historias etiquetadas como encuestas electorales o propaganda partidaria.</p>
+          </div>
+        </details>
+
+        <details id="clausula-7" class="legal-accordion">
+          <summary>7. Canal de rectificación, baja rápida (Notice &amp; Takedown) y exclusión de medios (Opt-Out)</summary>
+          <div class="accordion-body">
+            <p>Radar AR dispone de un canal ágil, gratuito y transparente en <code>legal@radar-ar.com.ar</code> (con respuesta inicial menor a 24 horas hábiles) para tres supuestos:</p>
+            <ul>
+              <li><strong>Exclusión voluntaria de medios (Opt-Out editorial):</strong> Cualquier medio o responsable técnico puede excluirse bloqueando a <code>RadarInformativoAR-Bot</code> en su archivo <code>robots.txt</code> o escribiendo desde una casilla institucional del dominio a <code>legal@radar-ar.com.ar</code>. La desindexación se ejecuta sin cuestionamientos en menos de 24 horas hábiles.</li>
+              <li><strong>Baja inmediata por ilicitud manifiesta o protección de menores (criterio <em>Rodríguez c/ Google</em>):</strong> Ante una notificación precisa (indicando la URL exacta en Radar AR y el motivo fundado) sobre contenidos manifiestamente ilícitos —identidad de menores (Ley 26.061), difusión no consentida de material íntimo, suplantación de identidad, datos sensibles/bancarios expuestos o notas eliminadas en origen—, se procederá al retiro preventivo inmediato.</li>
+              <li><strong>Derecho de rectificación, respuesta o desindexación controvertida (Art. 14 CADH y criterio <em>Denegri</em>):</strong> Si el medio original publicó una rectificación o dio de baja la nota, bastará informar el enlace para actualizar o retirar el registro. Cuando el reclamo recaiga sobre hechos de interés público cuya presunta ilicitud no resulte ostensible y requiera valoración probatoria frente a la libertad de expresión, Radar AR se ajustará a lo que disponga la autoridad judicial competente.</li>
+            </ul>
+          </div>
+        </details>
+
+        <details id="clausula-8" class="legal-accordion">
+          <summary>8. Política de Privacidad y Protección de Datos Personales (Ley 25.326 y AAIP)</summary>
+          <div class="accordion-body">
+            <p>Radar AR aplica un diseño de <strong>Privacidad por Defecto y Minimización de Datos</strong> conforme la <strong>Ley Nacional N° 25.326</strong>, su Decreto Reglamentario N° 1558/2001, las disposiciones de la Agencia de Acceso a la Información Pública (AAIP) y normativa complementaria local (como la Ley CABA N° 1.845 en materia de fuentes de acceso público):</p>
+            <ul>
+              <li><strong>No recolección de datos personales de lectores:</strong> No requerimos registro de usuarios, no solicitamos nombre, correo ni documento, no utilizamos cookies publicitarias ni rastreadores de terceros y no almacenamos direcciones IP en nuestras bases de datos de aplicación.</li>
+              <li><strong>Almacenamiento estrictamente local (<code>localStorage</code>):</strong> El tema visual, las historias guardadas, las ediciones personalizadas y los medios silenciados se guardan solo en tu navegador. Radar AR no accede a esa información y podés borrarla en cualquier momento.</li>
+              <li><strong>Métricas técnicas anónimas:</strong> Al abrir una nota original, la app puede enviar una señal técnica agregada (<code>/api/outbound</code>) con el identificador de la noticia, pantalla y posición, solo para medir tráfico derivado a medios sin identificar personas.</li>
+              <li><strong>Proveedores de infraestructura:</strong> El sitio y la base de datos operan sobre infraestructura en la nube (Vercel, Supabase y Cloudflare), que puede procesar registros técnicos transitorios indispensables para la seguridad y mitigación de ataques.</li>
+              <li><strong>Excepción periodística y reclamos legales:</strong> Conforme el art. 1° <em>in fine</em> de la Ley 25.326, las normas sobre bases de datos no afectan fuentes ni bases de información periodística. Los datos enviados voluntariamente a <code>legal@radar-ar.com.ar</code> se utilizan solo para tramitar el reclamo y nunca se ceden a terceros salvo orden judicial.</li>
+              <li><strong>Derechos de Acceso, Rectificación y Supresión (Arts. 14 y 16, Ley 25.326):</strong> El titular de datos tratados en un reclamo podrá ejercer el acceso gratuito (en intervalos no inferiores a 6 meses salvo interés legítimo, con respuesta en 10 días corridos) y la rectificación o supresión (en 5 días hábiles) escribiendo a <code>legal@radar-ar.com.ar</code>.</li>
+            </ul>
+            <blockquote class="aaip-notice">
+              <strong>Aviso obligatorio (Resolución AAIP N° 14/2018):</strong> “LA AGENCIA DE ACCESO A LA INFORMACIÓN PÚBLICA, en su carácter de Órgano de Control de la Ley N° 25.326, tiene la atribución de atender las denuncias y reclamos que interpongan quienes resulten afectados en sus derechos por incumplimiento de las normas vigentes en materia de protección de datos personales.”
+            </blockquote>
+          </div>
+        </details>
+
+        <details id="clausula-9" class="legal-accordion">
+          <summary>9. Uso permitido y conductas prohibidas (Ley 26.388)</summary>
+          <div class="accordion-body">
+            <p>El usuario se compromete a utilizar Radar AR de manera lícita y conforme a la buena fe. Queda prohibido:</p>
+            <ul>
+              <li>Intentar vulnerar la seguridad, ejecutar ataques de denegación de servicio (DDoS), inyección de código o extracción automatizada masiva que degrade la disponibilidad (Ley N° 26.388 de Delitos Informáticos).</li>
+              <li>Reproducir, revender o atribuirse como propios los índices estructurados o resúmenes comparativos de la plataforma sin autorización previa por escrito.</li>
+              <li>Utilizar el canal de bajas (<code>legal@radar-ar.com.ar</code>) de forma abusiva o fraudulenta para intentar censurar información veraz de interés público.</li>
+            </ul>
+          </div>
+        </details>
+
+        <details id="clausula-10" class="legal-accordion">
+          <summary>10. Ámbito federal (23 Provincias y CABA), modificaciones y jurisdicción aplicable</summary>
+          <div class="accordion-body">
+            <ul>
+              <li><strong>Vigencia federal:</strong> Estos Términos se interpretan en armonía con el bloque constitucional federal y las normas de orden público nacionales y locales vigentes en las veintitrés (23) provincias argentinas y la Ciudad Autónoma de Buenos Aires, incluyendo normativa local de prensa, protección de la niñez, códigos electorales provinciales y normas de defensa del usuario y consumidor (Ley N° 24.240 y leyes procesales locales) en cuanto resultaren aplicables.</li>
+              <li><strong>Modificaciones:</strong> El titular podrá actualizar estos Términos y la Política de Privacidad ante cambios normativos (incluyendo futuras reformas a la Ley 25.326 o regulaciones de IA en Argentina) o mejoras técnicas, indicando la fecha de actualización.</li>
+              <li><strong>Divisibilidad:</strong> La eventual invalidez de una cláusula no afectará la vigencia del resto del documento.</li>
+              <li><strong>Ley aplicable y jurisdicción:</strong> Estos Términos se rigen por las leyes de la República Argentina. Para toda controversia —salvo los supuestos de competencia federal improrrogable o fuero del domicilio del consumidor/usuario impuestos por ley— serán competentes los tribunales ordinarios del domicilio legal del titular, sin perjuicio de las vías administrativas locales correspondientes.</li>
+            </ul>
+          </div>
+        </details>
+      </div>
     </article>
   </main>
 
@@ -291,8 +435,17 @@
 
   <footer class="site-footer">
     <div class="shell footer-inner">
-      <span><strong>Radar AR</strong> · Agregador federal transparente con enlace directo al medio original.</span>
-      <span class="footer-hint">Atajos: <kbd>/</kbd> buscar · <kbd>Esc</kbd> cerrar panel</span>
+      <div class="footer-brand">
+        <span><strong>Radar AR</strong> · Agregador federal transparente con enlace directo al medio original.</span>
+        <span class="footer-hint">Atajos: <kbd>/</kbd> buscar · <kbd>Esc</kbd> cerrar panel</span>
+      </div>
+      <nav class="footer-links" aria-label="Enlaces legales y transparencia">
+        <a href="#terminos" class="footer-link" data-legal-target="clausula-1">Términos y Condiciones</a>
+        <span class="sep" aria-hidden="true">·</span>
+        <a href="#privacidad" class="footer-link" data-legal-target="clausula-8">Privacidad (Ley 25.326)</a>
+        <span class="sep" aria-hidden="true">·</span>
+        <a href="#bajas" class="footer-link" data-legal-target="clausula-7">Canal de Bajas y Opt-Out</a>
+      </nav>
     </div>
   </footer>
 

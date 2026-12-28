@@ -1300,3 +1300,54 @@ function inicializarEventos() {
   await cargarCatalogo();
   await cargarHistorias();
 })();
+
+// ===== Navegación legal y acordeones =====
+function abrirSeccionLegal(clausulaId = '') {
+  cambiarTab('Transparencia');
+  if (clausulaId) {
+    const det = document.getElementById(clausulaId);
+    if (det && det.tagName === 'DETAILS') {
+      det.open = true;
+      requestAnimationFrame(() => det.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+    }
+  }
+}
+
+function inicializarLegalUI() {
+  const hashMap = {
+    '#transparencia': '',
+    '#terminos': 'clausula-1',
+    '#privacidad': 'clausula-8',
+    '#bajas': 'clausula-7'
+  };
+
+  document.querySelectorAll('[data-legal-target]').forEach(link => {
+    link.addEventListener('click', e => {
+      e.preventDefault();
+      const target = link.dataset.legalTarget || '';
+      const href = link.getAttribute('href') || '#transparencia';
+      window.history.replaceState(null, '', href);
+      abrirSeccionLegal(target);
+    });
+  });
+
+  const btnAll = $('#btnToggleAcordeones');
+  if (btnAll) {
+    btnAll.addEventListener('click', () => {
+      const items = Array.from(document.querySelectorAll('#vistaTransparencia details.legal-accordion'));
+      const abrir = items.some(d => !d.open);
+      items.forEach(d => { d.open = abrir; });
+      btnAll.textContent = abrir ? 'Contraer todo' : 'Expandir todo';
+    });
+  }
+
+  const sincronizarHash = () => {
+    const h = window.location.hash.toLowerCase();
+    if (h in hashMap) abrirSeccionLegal(hashMap[h]);
+  };
+
+  window.addEventListener('hashchange', sincronizarHash);
+  sincronizarHash();
+}
+
+inicializarLegalUI();
