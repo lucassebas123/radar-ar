@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="es-AR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <title>Radar Informativo AR — Comparador Federal de Noticias</title>
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-dot" aria-hidden="true"></span>
+      <div>
+        <h1>Radar Informativo AR</h1>
+        <p class="subtitle">Cobertura federal contrastada • Sin chismes ni copias íntegras</p>
+      </div>
+    </div>
+    <button id="btnAbrirFiltros" class="btn-outline" type="button">Filtros</button>
+  </header>
+
+  <div id="alertaVeda" class="banner-veda hidden">
+    Modo Veda Electoral activo: encuestas y pauta de campaña ocultas según Código Electoral Nacional.
+  </div>
+
+  <div id="chipsActivos" class="chips-bar" aria-label="Filtros aplicados"></div>
+
+  <main id="vistaHistorias" class="container"></main>
+  <main id="vistaFederal" class="container hidden"></main>
+  <main id="vistaKiosco" class="container hidden"></main>
+  <main id="vistaTransparencia" class="container hidden">
+    <article class="card legal-card">
+      <h2>Transparencia, Metodología y Bajas Rápidas</h2>
+      <p><strong>Radar Informativo AR</strong> no es un medio de comunicación ni redacta noticias propias. Indexa titulares, metadatos geográficos y enlaces directos hacia fuentes argentinas auditadas bajo Lista Blanca (Nivel A: organismos oficiales; Nivel B: prensa con dirección responsable identificable).</p>
+      <ul>
+        <li><strong>Retención cero (Ley 11.723):</strong> No almacenamos ni republicamos artículos completos ni fotografías de prensa. Cada enlace envía tráfico directo al medio original.</li>
+        <li><strong>Semáforo de verificación:</strong> <em>Documentado</em> (fuente oficial + prensa), <em>Contrastado</em> (2 o más medios independientes sin copia textual), <em>Fuente única</em> (sin síntesis de consenso).</li>
+        <li><strong>Doctrina Campillay y Ley 26.061:</strong> En causas penales sin condena se exige modo potencial/atribución y se suprimen datos identificatorios de menores.</li>
+        <li><strong>Privacidad (Ley 25.326):</strong> No guardamos direcciones IP ni rastreamos identidades personales entre días.</li>
+      </ul>
+      <p class="legal-contact"><strong>Canal de Rectificación y Baja (respuesta menor a 24 hs):</strong> <code>legal@tudominio.com.ar</code></p>
+    </article>
+  </main>
+
+  <!-- Modal Comparador de Historia -->
+  <dialog id="modalHistoria" class="modal">
+    <div class="modal-header">
+      <h2 id="modalTitulo">Detalle comparativo</h2>
+      <button id="btnCerrarModal" class="btn-icon" type="button" aria-label="Cerrar">✕</button>
+    </div>
+    <div id="modalContenido" class="modal-body"></div>
+  </dialog>
+
+  <!-- Bottom Sheet de Filtros Combinados -->
+  <dialog id="modalFiltros" class="modal sheet">
+    <div class="modal-header">
+      <h2>Filtros combinados</h2>
+      <button id="btnCerrarFiltros" class="btn-icon" type="button" aria-label="Cerrar">✕</button>
+    </div>
+    <form id="formFiltros" class="modal-body filters-form">
+      <label>Buscar palabra clave
+        <input type="search" id="fQuery" placeholder="Ej: paritarias, dólar, puente..." />
+      </label>
+      <label>Jurisdicción (Provincia / CABA)
+        <select id="fProvincia"><option value="">Toda la Argentina</option></select>
+      </label>
+      <label>Categoría
+        <select id="fCategoria"><option value="">Todas las secciones</option></select>
+      </label>
+      <div class="grid-2">
+        <label>Desde <input type="date" id="fDesde" /></label>
+        <label>Hasta <input type="date" id="fHasta" /></label>
+      </div>
+      <label class="check-row">
+        <input type="checkbox" id="fSoloContrastadas" />
+        Solo historias contrastadas (2+ fuentes independientes)
+      </label>
+      <label class="check-row">
+        <input type="checkbox" id="fOcultarGacetillas" checked />
+        Ocultar gacetillas copiadas en cadena
+      </label>
+      <div class="form-actions">
+        <button type="button" id="btnLimpiarFiltros" class="btn-outline">Limpiar</button>
+        <button type="submit" class="btn-primary">Aplicar filtros</button>
+      </div>
+    </form>
+  </dialog>
+
+  <nav class="bottom-nav" aria-label="Navegación principal">
+    <button class="nav-btn active" data-tab="Historias" type="button">Historias</button>
+    <button class="nav-btn" data-tab="Federal" type="button">Federal</button>
+    <button class="nav-btn" data-tab="Kiosco" type="button">Kiosco</button>
+    <button class="nav-btn" data-tab="Transparencia" type="button">Legal</button>
+  </nav>
+
+  <script type="module" src="/js/app.js"></script>
+</body>
+</html>
