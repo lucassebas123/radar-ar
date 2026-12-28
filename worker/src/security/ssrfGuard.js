@@ -57,7 +57,7 @@ export async function fetchSeguro(urlStr, opts = {}) {
       redirect: 'manual',
       headers: {
         'User-Agent': 'RadarInformativoAR-Bot/1.0 (+https://radar-ar.com.ar/#transparencia)',
-        'Accept': 'application/rss+xml, application/xml, text/xml, text/plain;q=0.9',
+        'Accept': 'application/rss+xml, application/atom+xml, application/xml, text/xml;q=0.9, */*;q=0.8',
         ...(customHeaders || {})
       }
     });
@@ -77,7 +77,7 @@ export async function fetchSeguro(urlStr, opts = {}) {
   }
 }
 
-// Verificación liviana de robots.txt para la ruta solicitada
+// Verificación de robots.txt (RFC 9309: prioridad a RadarInformativoAR-Bot, soporte Allow/Disallow)
 export async function verificarRobotsTxt(urlRss) {
   try {
     const u = new URL(urlRss);
@@ -87,21 +87,61 @@ export async function verificarRobotsTxt(urlRss) {
 
     const texto = await res.text();
     const lineas = texto.split(/\r?\n/);
-    let aplicaAGeneral = false;
+
+    const reglasBot = [];
+    const reglasGeneral = [];
+    let grupoActual = [];
+    let enReglas = false;
 
     for (const raw of lineas) {
       const linea = raw.split('#')[0].trim();
       if (!linea) continue;
-      if (/^user-agent:\s*\*/i.test(linea)) {
-        aplicaAGeneral = true;
-      } else if (/^user-agent:/i.test(linea)) {
-        aplicaAGeneral = false;
-      } else if (aplicaAGeneral && /^disallow:/i.test(linea)) {
-        const ruta = linea.replace(/^disallow:/i, '').trim();
-        if (ruta === '/' || (ruta.length > 1 && u.pathname.startsWith(ruta))) {
-          return { permitido: false, motivo: `disallow:${ruta}` };
+
+      const mUa = linea.match(/^user-agent:\s*(.+)$/i);
+      if (mUa) {
+        if (enReglas) {
+          grupoActual = [];
+          enReglas = false;
+        }
+        grupoActual.push(mUa[1].trim().toLowerCase());
+        continue;
+      }
+
+      const mRule = linea.match(/^(allow|disallow):\s*(.*)$/i);
+      if (mRule && grupoActual.length) {
+        enReglas = true;
+        const tipo = mRule[1].toLowerCase();
+        const ruta = mRule[2].trim();
+        if (!ruta) continue;
+
+        const regla = { tipo, ruta };
+        if (grupoActual.some(ua => ua.includes('radarinformativoar-bot'))) {
+          reglasBot.push(regla);
+        }
+        if (grupoActual.includes('*')) {
+          reglasGeneral.push(regla);
         }
       }
+    }
+
+    const activas = reglasBot.length ? reglasBot : reglasGeneral;
+    const pathTarget = `${u.pathname}${u.search}`;
+    let mejor = null;
+
+    for (const r of activas) {
+      if (pathTarget.startsWith(r.ruta)) {
+        if (
+          !mejor ||
+          r.ruta.length > mejor.ruta.length ||
+          (r.ruta.length === mejor.ruta.length && r.tipo === 'allow')
+        ) {
+          mejor = r;
+        }
+      }
+    }
+
+    if (mejor && mejor.tipo === 'disallow') {
+      return { permitido: false, motivo: `disallow:${mejor.ruta}` };
     }
     return { permitido: true, motivo: 'permitido' };
   } catch (err) {
