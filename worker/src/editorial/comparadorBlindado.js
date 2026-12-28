@@ -32,10 +32,10 @@ function puntajeModelo(name) {
   const mVer = low.match(/^gemini-(\d+(?:\.\d+)?)/);
   const ver = mVer ? parseFloat(mVer[1]) : 0;
   let score = ver * 100;
-  if (low.includes('flash')) score += 45;
-  if (low.includes('lite')) score += 5; // Rápido y con menor saturación en capa gratuita
-  if (low.includes('preview')) score -= 8;
-  if (/\d{3}$/.test(low) || /\d{2}-\d{4}$/.test(low)) score -= 4;
+  if (low.includes('flash')) score += 220; // Priorizar siempre familia Flash por velocidad y cuota
+  if (low.includes('lite')) score += 15;   // Menor latencia y saturación en capa gratuita
+  if (low.includes('preview')) score -= 12;
+  if (/\d{3}$/.test(low) || /\d{2}-\d{4}$/.test(low)) score -= 6;
   return score;
 }
 
@@ -48,7 +48,7 @@ async function obtenerModelosCandidatos(apiKey, timeoutMs) {
   try {
     const res = await fetch(
       `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`,
-      { signal: AbortSignal.timeout(Math.min(timeoutMs, 15000)) }
+      { signal: AbortSignal.timeout(Math.min(timeoutMs, 12000)) }
     );
     if (res.ok) {
       const data = await res.json();
@@ -88,6 +88,24 @@ function degradarModelo(model, eliminar = false) {
   modelosCache = eliminar ? resto : [...resto, model];
 }
 
+// Selecciona 1 artículo por fuente/grupo empresarial independiente (máx 6)
+function seleccionarMuestraIndependiente(articulos) {
+  const fuentesVistas = new Set();
+  const gruposVistos = new Set();
+  const muestra = [];
+
+  for (const a of articulos) {
+    if (fuentesVistas.has(a.fuente_id)) continue;
+    if (a.grupo_empresarial && gruposVistos.has(a.grupo_empresarial)) continue;
+    fuentesVistas.add(a.fuente_id);
+    if (a.grupo_empresarial) gruposVistos.add(a.grupo_empresarial);
+    muestra.push(a);
+    if (muestra.length >= 6) break;
+  }
+
+  return muestra;
+}
+
 export function sanitizarTextoNoConfiable(texto = '') {
   return String(texto)
     .replace(/[\u0000-\u001F\u007F-\u009F\u200B-\u200F\u202A-\u202E\uFEFF]/g, ' ')
@@ -107,10 +125,18 @@ function validarCampillay(texto, esPenalSinCondena) {
 }
 
 export function validarSalidaEditorial(jsonCrudo, articulos) {
-  const parsed = AnalisisSchema.parse(jsonCrudo);
-  const muestra = articulos.slice(0, 6);
-  const mapaArticulos = new Map(muestra.map(a => [Number(a.id), a]));
-  const corpus = muestra
+  const resZod = AnalisisSchema.safeParse(jsonCrudo);
+  if (!resZod.success) {
+    const resumen = resZod.error.issues
+      .slice(0, 3)
+      .map(i => `${i.path.join('.') || 'root'}: ${i.message}`)
+      .join(' | ');
+    throw new Error(`Esquema inválido (${resumen})`);
+  }
+
+  const parsed = resZod.data;
+  const mapaArticulos = new Map(articulos.map(a => [Number(a.id), a]));
+  const corpus = articulos
     .map(a => `${a.titular} ${a.extracto_publico || ''}`.toLowerCase())
     .join(' ');
 
@@ -175,8 +201,11 @@ export async function generarComparacionBlindada(articulos) {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey || articulos.length < 2) return null;
 
-  const timeoutMs = Number(process.env.GEMINI_TIMEOUT_MS) || 25000;
-  const candidatos = [...(await obtenerModelosCandidatos(apiKey, timeoutMs))].slice(0, 4);
+  const muestra = seleccionarMuestraIndependiente(articulos);
+  if (muestra.length < 2) return null;
+
+  const timeoutMs = Number(process.env.GEMINI_TIMEOUT_MS) || 18000;
+  const candidatos = [...(await obtenerModelosCandidatos(apiKey, timeoutMs))].slice(0, 3);
   if (!candidatos.length) return null;
 
   const nonce = crypto.randomBytes(6).toString('hex');
@@ -194,7 +223,6 @@ Eres un auditor periodístico técnico para Argentina. Contrasta únicamente los
 7. Devuelve EXCLUSIVAMENTE JSON válido con esta estructura:
 {"es_causa_penal_sin_condena":boolean,"titulo_neutral":string,"consenso_factico":[{"afirmacion":string,"fuentes_ids":[number]}],"diferencias_enfoque":[{"fuente_id":number,"foco_titular":string,"tipo_fuentes_citadas":"oficial_unica"|"voces_multiples"|"documento_publico"|"fuentes_anonimas"|"sin_fuente_explicita"}],"datos_exclusivos_o_discrepancias":[{"descripcion":string,"fuentes_ids":[number]}]}`.trim();
 
-  const muestra = articulos.slice(0, 6);
   const userText = muestra.map(a =>
     `${tagIni}\nID_CONTENIDO: ${a.id}\nMEDIO: ${a.fuente_nombre}\nTITULAR: ${sanitizarTextoNoConfiable(a.titular)}\nEXTRACTO: ${sanitizarTextoNoConfiable(a.extracto_publico)}\n${tagFin}`
   ).join('\n\n');
@@ -215,7 +243,7 @@ Eres un auditor periodístico técnico para Argentina. Contrasta únicamente los
     } catch (err) {
       console.warn(`[IA] ${model} sin respuesta (${err.message}); rotando modelo...`);
       degradarModelo(model, false);
-      await esperar(800);
+      await esperar(600);
       continue;
     }
 
@@ -228,7 +256,7 @@ Eres un auditor periodístico técnico para Argentina. Contrasta únicamente los
     if (res.status === 429 || res.status === 503) {
       console.warn(`[IA] ${model} saturado (HTTP ${res.status}); rotando modelo...`);
       degradarModelo(model, false);
-      await esperar(1200);
+      await esperar(1000);
       continue;
     }
 

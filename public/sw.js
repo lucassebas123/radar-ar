@@ -1,4 +1,4 @@
-const CACHE_NAME = 'radar-ar-v4';
+const CACHE_NAME = 'radar-ar-v5';
 const ASSETS = ['/', '/index.html', '/css/styles.css', '/js/app.js', '/manifest.webmanifest', '/favicon.svg'];
 
 self.addEventListener('install', event => {
@@ -15,7 +15,7 @@ self.addEventListener('activate', event => {
 
 self.addEventListener('fetch', event => {
   const url = new URL(event.request.url);
-  if (url.pathname.startsWith('/api/')) return;
+  if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/_vercel/')) return;
   event.respondWith(
     fetch(event.request).catch(() => caches.match(event.request))
   );
