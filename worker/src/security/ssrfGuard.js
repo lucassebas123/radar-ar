@@ -56,7 +56,7 @@ export async function fetchSeguro(urlStr, opts = {}) {
       ...fetchOpts,
       redirect: 'manual',
       headers: {
-        'User-Agent': 'RadarInformativoAR-Bot/1.0 (+https://radar-ar-eta.vercel.app/#transparencia)',
+        'User-Agent': 'RadarInformativoAR-Bot/1.0 (+https://radar-ar.com.ar/#transparencia)',
         'Accept': 'application/rss+xml, application/xml, text/xml, text/plain;q=0.9',
         ...(customHeaders || {})
       }
