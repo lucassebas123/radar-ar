@@ -10,6 +10,9 @@ export default async function handler(req, res) {
       categoria = '',
       desde = '',
       hasta = '',
+      horas = '',
+      nivel = '',
+      orden = 'cobertura',
       solo_contrastadas = 'false',
       ocultar_gacetillas = 'false',
       q = ''
@@ -36,10 +39,21 @@ export default async function handler(req, res) {
           )
         )
       `)
-      .eq('estado', 'activa')
-      .order('fuentes_independientes_n', { ascending: false })
-      .order('ultima_actualizacion', { ascending: false })
-      .limit(40);
+      .eq('estado', 'activa');
+
+    if (orden === 'recientes') {
+      query = query.order('ultima_actualizacion', { ascending: false });
+    } else if (orden === 'medios') {
+      query = query
+        .order('cantidad_medios', { ascending: false })
+        .order('ultima_actualizacion', { ascending: false });
+    } else {
+      query = query
+        .order('fuentes_independientes_n', { ascending: false })
+        .order('ultima_actualizacion', { ascending: false });
+    }
+
+    query = query.limit(categoria ? 120 : 60);
 
     // Cumplimiento Código Electoral Nacional (Veda)
     if (process.env.MODO_VEDA_ELECTORAL === 'true') {
@@ -49,6 +63,16 @@ export default async function handler(req, res) {
     if (provincia) query = query.eq('jurisdiccion_principal_id', provincia);
     if (solo_contrastadas === 'true') query = query.gte('fuentes_independientes_n', 2);
     if (ocultar_gacetillas === 'true') query = query.eq('es_gacetilla_masiva', false);
+    if (['documentado', 'contrastado', 'fuente_unica'].includes(nivel)) {
+      query = query.eq('nivel_verificacion', nivel);
+    }
+
+    const horasNum = Number(horas);
+    if (Number.isFinite(horasNum) && horasNum > 0 && horasNum <= 720) {
+      const cutoff = new Date(Date.now() - horasNum * 3600 * 1000).toISOString();
+      query = query.gte('ultima_actualizacion', cutoff);
+    }
+
     if (desde) query = query.gte('ultima_actualizacion', `${desde}T00:00:00Z`);
     if (hasta) query = query.lte('ultima_actualizacion', `${hasta}T23:59:59Z`);
     if (q) query = query.ilike('titulo_neutral', `%${String(q).slice(0, 80)}%`);
@@ -56,7 +80,6 @@ export default async function handler(req, res) {
     const { data, error } = await query;
     if (error) throw error;
 
-    // Filtro por slug de categoría + limpieza de notas dadas de baja en origen
     const filtradas = (data || [])
       .filter(h => !categoria || h.categorias?.slug === categoria)
       .map(h => ({

@@ -1,97 +1,309 @@
 <!DOCTYPE html>
-<html lang="es-AR">
+<html lang="es-AR" data-theme="papel">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="theme-color" content="#0f172a" />
+  <meta name="theme-color" id="metaThemeColor" content="#F7F5F0" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
-  <title>Radar Informativo AR — Comparador Federal de Noticias</title>
+  <meta name="description" content="Radar AR compara en tiempo real cómo cubren los medios argentinos las mismas noticias, con filtro federal, verificación y acceso directo a las fuentes." />
+  <title>Radar AR — Cobertura Federal Comparada</title>
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="stylesheet" href="/css/styles.css" />
 </head>
 <body>
-  <header class="topbar">
-    <div class="brand">
-      <span class="brand-dot" aria-hidden="true"></span>
-      <div>
-        <h1>Radar Informativo AR</h1>
-        <p class="subtitle">Cobertura federal contrastada • Sin chismes ni copias íntegras</p>
+  <header class="masthead">
+    <div class="utility-bar">
+      <div class="shell utility-inner">
+        <div class="utility-meta">
+          <time id="fechaEdicion" class="utility-date"></time>
+          <span class="sep" aria-hidden="true">·</span>
+          <span id="estadoEdicion" class="utility-status">Cargando edición...</span>
+        </div>
+        <div class="utility-actions">
+          <div class="theme-switch" role="group" aria-label="Modo de lectura">
+            <button type="button" class="theme-btn active" data-theme-opt="papel">Papel</button>
+            <button type="button" class="theme-btn" data-theme-opt="sepia">Sepia</button>
+            <button type="button" class="theme-btn" data-theme-opt="noche">Noche</button>
+          </div>
+        </div>
       </div>
     </div>
-    <button id="btnAbrirFiltros" class="btn-outline" type="button">Filtros</button>
+
+    <div class="shell masthead-main">
+      <a href="/" id="brandHome" class="brand-lockup" aria-label="Radar AR Inicio">
+        <span class="brand-kicker">EDICIÓN FEDERAL COMPARADA</span>
+        <h1 class="brand-title">RADAR <span>AR</span></h1>
+      </a>
+
+      <nav class="desktop-nav" aria-label="Secciones principales">
+        <button class="nav-btn active" data-tab="Historias" type="button">Portada</button>
+        <button class="nav-btn" data-tab="Federal" type="button">Federal</button>
+        <button class="nav-btn" data-tab="Kiosco" type="button">Kiosco</button>
+        <button class="nav-btn" data-tab="Guardados" type="button">
+          Guardados <span id="badgeGuardadosDesk" class="count-pill hidden">0</span>
+        </button>
+        <button class="nav-btn" data-tab="Transparencia" type="button">Metodología</button>
+      </nav>
+    </div>
+
+    <div class="sections-strip">
+      <div class="shell">
+        <div id="barraCategorias" class="sections-list" role="tablist" aria-label="Categorías"></div>
+      </div>
+    </div>
   </header>
 
-  <div id="alertaVeda" class="banner-veda hidden">
-    Modo Veda Electoral activo: encuestas y pauta de campaña ocultas según Código Electoral Nacional.
+  <div id="alertaVeda" class="banner-veda hidden" role="status">
+    <div class="shell">
+      <strong>Modo Veda Electoral activo:</strong> encuestas y pauta de campaña ocultas según el Código Electoral Nacional.
+    </div>
   </div>
 
-  <div id="chipsActivos" class="chips-bar" aria-label="Filtros aplicados"></div>
+  <!-- Vista Principal: Portada y Filtros -->
+  <main id="vistaHistorias" class="shell page-section">
+    <section class="toolbar" aria-label="Búsqueda y filtros">
+      <div class="toolbar-top">
+        <div class="search-wrap">
+          <span class="search-icon" aria-hidden="true">⌕</span>
+          <input
+            type="search"
+            id="inputBusquedaRapida"
+            class="search-input"
+            placeholder="Buscar temas, provincias, personas o medios... (atajo /)"
+            autocomplete="off"
+          />
+          <button type="button" id="btnLimpiarBusqueda" class="search-clear hidden" aria-label="Limpiar búsqueda">✕</button>
+        </div>
 
-  <main id="vistaHistorias" class="container"></main>
-  <main id="vistaFederal" class="container hidden"></main>
-  <main id="vistaKiosco" class="container hidden"></main>
-  <main id="vistaTransparencia" class="container hidden">
-    <article class="card legal-card">
+        <div class="toolbar-controls">
+          <label class="inline-select">
+            <span class="sr-only">Ventana temporal</span>
+            <select id="selHoras">
+              <option value="">Todo el archivo activo</option>
+              <option value="6">Últimas 6 hs</option>
+              <option value="24">Últimas 24 hs</option>
+              <option value="72">Últimos 3 días</option>
+              <option value="168">Últimos 7 días</option>
+            </select>
+          </label>
+
+          <label class="inline-select">
+            <span class="sr-only">Ordenar por</span>
+            <select id="selOrden">
+              <option value="cobertura">Mayor cobertura</option>
+              <option value="recientes">Más recientes</option>
+              <option value="medios">Más publicaciones</option>
+            </select>
+          </label>
+
+          <button type="button" id="btnAbrirFiltros" class="btn-editorial">
+            Filtros <span id="badgeFiltros" class="count-pill hidden">0</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="toolbar-quick">
+        <div class="quick-toggles">
+          <button type="button" id="toggleContrastadas" class="pill-toggle" aria-pressed="false">
+            Solo contrastadas (2+)
+          </button>
+          <button type="button" id="toggleAccesoLibre" class="pill-toggle" aria-pressed="false">
+            Acceso libre (sin paywall)
+          </button>
+          <button type="button" id="toggleSinGacetillas" class="pill-toggle active" aria-pressed="true">
+            Ocultar gacetillas
+          </button>
+        </div>
+
+        <div class="quick-presets">
+          <button type="button" id="btnGuardarVista" class="btn-ghost" title="Guardar combinación actual de filtros">
+            + Guardar en Mi edición
+          </button>
+        </div>
+      </div>
+
+      <div id="barraEdiciones" class="presets-bar hidden" aria-label="Mis ediciones guardadas"></div>
+      <div id="barraTrending" class="trending-bar hidden" aria-label="Temas frecuentes"></div>
+      <div id="chipsActivos" class="chips-bar hidden" aria-label="Filtros aplicados"></div>
+    </section>
+
+    <div id="resumenResultados" class="results-bar"></div>
+    <div id="contenidoPortada"></div>
+  </main>
+
+  <!-- Vista Explorador Federal -->
+  <main id="vistaFederal" class="shell page-section hidden"></main>
+
+  <!-- Vista Kiosco de Medios -->
+  <main id="vistaKiosco" class="shell page-section hidden"></main>
+
+  <!-- Vista Guardados -->
+  <main id="vistaGuardados" class="shell page-section hidden"></main>
+
+  <!-- Vista Metodología y Transparencia -->
+  <main id="vistaTransparencia" class="shell page-section hidden">
+    <article class="editorial-doc">
+      <p class="doc-kicker">POLÍTICA EDITORIAL Y CUMPLIMIENTO</p>
       <h2>Transparencia, Metodología y Bajas Rápidas</h2>
-      <p><strong>Radar Informativo AR</strong> no es un medio de comunicación ni redacta noticias propias. Indexa titulares, metadatos geográficos y enlaces directos hacia fuentes argentinas auditadas bajo Lista Blanca (Nivel A: organismos oficiales; Nivel B: prensa con dirección responsable identificable).</p>
-      <ul>
-        <li><strong>Retención cero (Ley 11.723):</strong> No almacenamos ni republicamos artículos completos ni fotografías de prensa. Cada enlace envía tráfico directo al medio original.</li>
-        <li><strong>Semáforo de verificación:</strong> <em>Documentado</em> (fuente oficial + prensa), <em>Contrastado</em> (2 o más medios independientes sin copia textual), <em>Fuente única</em> (sin síntesis de consenso).</li>
-        <li><strong>Doctrina Campillay y Ley 26.061:</strong> En causas penales sin condena se exige modo potencial/atribución y se suprimen datos identificatorios de menores.</li>
-        <li><strong>Privacidad (Ley 25.326):</strong> No guardamos direcciones IP ni rastreamos identidades personales entre días.</li>
-      </ul>
-      <p class="legal-contact"><strong>Canal de Rectificación y Baja (respuesta menor a 24 hs):</strong> <code>legal@tudominio.com.ar</code></p>
+      <p class="doc-lead">
+        <strong>Radar AR</strong> no es un medio de comunicación ni redacta noticias propias. Indexa titulares,
+        metadatos geográficos y enlaces directos hacia fuentes argentinas auditadas bajo Lista Blanca
+        (<strong>Nivel A</strong>: organismos oficiales; <strong>Nivel B</strong>: prensa con dirección responsable identificable).
+      </p>
+
+      <div class="doc-grid">
+        <section>
+          <h3>Retención cero (Ley 11.723)</h3>
+          <p>No almacenamos ni republicamos artículos completos ni fotografías de prensa. Cada enlace dirige tráfico directo al medio original para sostener la lectura en la fuente.</p>
+        </section>
+        <section>
+          <h3>Semáforo de verificación</h3>
+          <p><strong>Documentado:</strong> fuente oficial más cobertura periodística. <strong>Contrastado:</strong> 2 o más medios independientes sin copia textual. <strong>Fuente única:</strong> cobertura exclusiva sin síntesis de consenso.</p>
+        </section>
+        <section>
+          <h3>Doctrina Campillay y Ley 26.061</h3>
+          <p>En causas penales sin condena se utiliza modo potencial y atribución explícita de fuente, suprimiendo datos identificatorios de personas menores de edad.</p>
+        </section>
+        <section>
+          <h3>Privacidad (Ley 25.326)</h3>
+          <p>No guardamos direcciones IP ni perfiles personales. Tus búsquedas guardadas y tu lista de lectura viven únicamente en el almacenamiento local de tu navegador.</p>
+        </section>
+      </div>
+
+      <p class="doc-contact">
+        <strong>Canal de Rectificación y Baja (respuesta menor a 24 hs):</strong>
+        <code>legal@radar-ar.com.ar</code>
+      </p>
     </article>
   </main>
 
-  <!-- Modal Comparador de Historia -->
-  <dialog id="modalHistoria" class="modal">
-    <div class="modal-header">
-      <h2 id="modalTitulo">Detalle comparativo</h2>
-      <button id="btnCerrarModal" class="btn-icon" type="button" aria-label="Cerrar">✕</button>
+  <!-- Drawer / Modal Comparador de Historia -->
+  <dialog id="modalHistoria" class="drawer-dialog" aria-labelledby="modalTitulo">
+    <div class="drawer-panel">
+      <div class="drawer-header">
+        <div class="drawer-header-top">
+          <span class="drawer-kicker">COMPARADOR DE COBERTURA</span>
+          <div class="drawer-header-actions">
+            <button id="btnGuardarModal" class="btn-ghost-sm" type="button">Guardar</button>
+            <button id="btnCopiarHistoria" class="btn-ghost-sm" type="button">Copiar enlace</button>
+            <button id="btnCerrarModal" class="btn-close" type="button" aria-label="Cerrar">✕</button>
+          </div>
+        </div>
+        <h2 id="modalTitulo" class="drawer-title">Detalle comparativo</h2>
+      </div>
+      <div id="modalContenido" class="drawer-body"></div>
     </div>
-    <div id="modalContenido" class="modal-body"></div>
   </dialog>
 
-  <!-- Bottom Sheet de Filtros Combinados -->
-  <dialog id="modalFiltros" class="modal sheet">
-    <div class="modal-header">
-      <h2>Filtros combinados</h2>
-      <button id="btnCerrarFiltros" class="btn-icon" type="button" aria-label="Cerrar">✕</button>
+  <!-- Modal de Filtros Personalizados -->
+  <dialog id="modalFiltros" class="drawer-dialog" aria-labelledby="tituloFiltros">
+    <div class="drawer-panel drawer-panel-sm">
+      <div class="drawer-header">
+        <div class="drawer-header-top">
+          <span class="drawer-kicker">BÚSQUEDA PERSONALIZADA</span>
+          <button id="btnCerrarFiltros" class="btn-close" type="button" aria-label="Cerrar">✕</button>
+        </div>
+        <h2 id="tituloFiltros" class="drawer-title">Filtros avanzados</h2>
+      </div>
+
+      <form id="formFiltros" class="drawer-body filters-form">
+        <div class="field-group">
+          <label for="fQuery">Palabra clave o frase</label>
+          <input type="search" id="fQuery" placeholder="Ej: paritarias, dólar, Corrientes, Senado..." />
+        </div>
+
+        <div class="grid-2">
+          <div class="field-group">
+            <label for="fProvincia">Jurisdicción (Provincia / CABA)</label>
+            <select id="fProvincia"><option value="">Toda la Argentina</option></select>
+          </div>
+          <div class="field-group">
+            <label for="fCategoria">Sección / Categoría</label>
+            <select id="fCategoria"><option value="">Todas las secciones</option></select>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="field-group">
+            <label for="fNivel">Nivel de verificación</label>
+            <select id="fNivel">
+              <option value="">Todos los niveles</option>
+              <option value="documentado">Documentado (Oficial + Prensa)</option>
+              <option value="contrastado">Contrastado (2+ fuentes)</option>
+              <option value="fuente_unica">Fuente única / Exclusivas</option>
+            </select>
+          </div>
+          <div class="field-group">
+            <label for="fRigor">Rigor de la fuente</label>
+            <select id="fRigor">
+              <option value="">Cualquier nivel (A y B)</option>
+              <option value="A">Solo con fuente Nivel A (Oficial)</option>
+              <option value="B">Prensa auditada (Nivel B)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="field-group">
+            <label for="fDesde">Desde</label>
+            <input type="date" id="fDesde" />
+          </div>
+          <div class="field-group">
+            <label for="fHasta">Hasta</label>
+            <input type="date" id="fHasta" />
+          </div>
+        </div>
+
+        <div class="field-group">
+          <label for="fMedioIncluir">Enfocar en un medio específico</label>
+          <select id="fMedioIncluir"><option value="">Todos los medios activos</option></select>
+        </div>
+
+        <fieldset class="fieldset-checks">
+          <legend>Calidad y acceso</legend>
+          <label class="check-row">
+            <input type="checkbox" id="fSoloContrastadas" />
+            <span>Solo historias contrastadas (2+ fuentes independientes)</span>
+          </label>
+          <label class="check-row">
+            <input type="checkbox" id="fAccesoLibre" />
+            <span>Solo historias con al menos una nota de acceso libre (sin suscripción)</span>
+          </label>
+          <label class="check-row">
+            <input type="checkbox" id="fOcultarGacetillas" checked />
+            <span>Ocultar gacetillas copiadas en cadena</span>
+          </label>
+        </fieldset>
+
+        <fieldset class="fieldset-checks">
+          <legend>Silenciar medios en tu edición</legend>
+          <p class="field-hint">Marcá los medios que preferís ocultar de tu portada y comparador (se guarda en este navegador).</p>
+          <div id="listaSilenciarMedios" class="mute-grid"></div>
+        </fieldset>
+
+        <div class="form-actions">
+          <button type="button" id="btnLimpiarFiltros" class="btn-editorial">Restablecer</button>
+          <button type="submit" class="btn-primary">Aplicar filtros</button>
+        </div>
+      </form>
     </div>
-    <form id="formFiltros" class="modal-body filters-form">
-      <label>Buscar palabra clave
-        <input type="search" id="fQuery" placeholder="Ej: paritarias, dólar, puente..." />
-      </label>
-      <label>Jurisdicción (Provincia / CABA)
-        <select id="fProvincia"><option value="">Toda la Argentina</option></select>
-      </label>
-      <label>Categoría
-        <select id="fCategoria"><option value="">Todas las secciones</option></select>
-      </label>
-      <div class="grid-2">
-        <label>Desde <input type="date" id="fDesde" /></label>
-        <label>Hasta <input type="date" id="fHasta" /></label>
-      </div>
-      <label class="check-row">
-        <input type="checkbox" id="fSoloContrastadas" />
-        Solo historias contrastadas (2+ fuentes independientes)
-      </label>
-      <label class="check-row">
-        <input type="checkbox" id="fOcultarGacetillas" checked />
-        Ocultar gacetillas copiadas en cadena
-      </label>
-      <div class="form-actions">
-        <button type="button" id="btnLimpiarFiltros" class="btn-outline">Limpiar</button>
-        <button type="submit" class="btn-primary">Aplicar filtros</button>
-      </div>
-    </form>
   </dialog>
 
-  <nav class="bottom-nav" aria-label="Navegación principal">
-    <button class="nav-btn active" data-tab="Historias" type="button">Historias</button>
+  <footer class="site-footer">
+    <div class="shell footer-inner">
+      <span><strong>Radar AR</strong> · Agregador federal transparente con enlace directo al medio original.</span>
+      <span class="footer-hint">Atajos: <kbd>/</kbd> buscar · <kbd>Esc</kbd> cerrar panel</span>
+    </div>
+  </footer>
+
+  <!-- Navegación inferior exclusiva para móvil -->
+  <nav class="bottom-nav" aria-label="Navegación móvil">
+    <button class="nav-btn active" data-tab="Historias" type="button">Portada</button>
     <button class="nav-btn" data-tab="Federal" type="button">Federal</button>
     <button class="nav-btn" data-tab="Kiosco" type="button">Kiosco</button>
+    <button class="nav-btn" data-tab="Guardados" type="button">
+      Guardados <span id="badgeGuardadosMob" class="count-pill hidden">0</span>
+    </button>
     <button class="nav-btn" data-tab="Transparencia" type="button">Legal</button>
   </nav>
 

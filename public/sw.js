@@ -1,4 +1,4 @@
-const CACHE_NAME = 'radar-ar-v1';
+const CACHE_NAME = 'radar-ar-v2';
 const ASSETS = ['/', '/index.html', '/css/styles.css', '/js/app.js', '/manifest.webmanifest'];
 
 self.addEventListener('install', event => {
@@ -15,7 +15,7 @@ self.addEventListener('activate', event => {
 
 self.addEventListener('fetch', event => {
   const url = new URL(event.request.url);
-  if (url.pathname.startsWith('/api/')) return; // Nunca cachear API en SW
+  if (url.pathname.startsWith('/api/')) return;
   event.respondWith(
     fetch(event.request).catch(() => caches.match(event.request))
   );

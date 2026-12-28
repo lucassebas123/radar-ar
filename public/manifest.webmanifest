@@ -1,11 +1,11 @@
 {
   "name": "Radar Informativo AR",
   "short_name": "Radar AR",
-  "description": "Comparador federal de noticias verificadas en Argentina",
+  "description": "Cobertura federal comparada de medios argentinos",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#0f172a",
-  "theme_color": "#0f172a",
+  "background_color": "#F7F5F0",
+  "theme_color": "#F7F5F0",
   "lang": "es-AR",
   "icons": []
 }
