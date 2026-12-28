@@ -6,6 +6,15 @@ const PATRON_PATROCINADO = /(espacio patrocinado|contenido patrocinado|publirrep
 const PATRON_RUMOR_CLICKBAIT = /(¡escándalo!|bombazo|no vas a creer|se filtró|estalló la interna|en los pasillos|trascendió que|horóscopo de hoy|qué signo)/i;
 const PATRON_ENCUESTA = /\b(encuesta|sondeo|intención de voto|boca de urna|encuestadora)\b/i;
 
+const ENTIDADES_HTML = {
+  nbsp: ' ', amp: '&', quot: '"', apos: "'", lt: '<', gt: '>',
+  ndash: '–', mdash: '—', hellip: '…',
+  lsquo: '‘', rsquo: '’', ldquo: '“', rdquo: '”', laquo: '«', raquo: '»',
+  aacute: 'á', eacute: 'é', iacute: 'í', oacute: 'ó', uacute: 'ú', ntilde: 'ñ', uuml: 'ü',
+  Aacute: 'Á', Eacute: 'É', Iacute: 'Í', Oacute: 'Ó', Uacute: 'Ú', Ntilde: 'Ñ', Uuml: 'Ü',
+  iexcl: '¡', iquest: '¿', deg: '°', ordm: 'º', ordf: 'ª'
+};
+
 const STOPWORDS = new Set([
   'para', 'como', 'sobre', 'entre', 'desde', 'hasta', 'contra', 'segun', 'tras',
   'este', 'esta', 'estos', 'estas', 'pero', 'porque', 'cuando', 'donde', 'quien',
@@ -52,15 +61,30 @@ const REGLAS_CATEGORIAS = [
   { slug: 'deportes', regex: /\b(futbol|afa|seleccion argentina|copa libertadores|liga profesional|tenis|basquet|turismo carretera)\b/i }
 ];
 
+function decodificarEntidades(str = '') {
+  return String(str)
+    .replace(/&#(\d+);/g, (_, dec) => {
+      const code = Number(dec);
+      return Number.isFinite(code) && code > 0 && code < 0x10ffff ? String.fromCodePoint(code) : ' ';
+    })
+    .replace(/&#x([0-9a-f]+);/gi, (_, hex) => {
+      const code = parseInt(hex, 16);
+      return Number.isFinite(code) && code > 0 && code < 0x10ffff ? String.fromCodePoint(code) : ' ';
+    })
+    .replace(/&([a-zA-Z]+);/g, (full, name) => ENTIDADES_HTML[name] ?? ENTIDADES_HTML[name.toLowerCase()] ?? full);
+}
+
 export function limpiarHtmlATexto(html = '') {
-  return String(html)
+  const sinTags = String(html)
     .replace(/<!--[\s\S]*?-->/g, ' ')
     .replace(/<(script|style|noscript)[^>]*>[\s\S]*?<\/\1>/gi, ' ')
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/&nbsp;/gi, ' ')
-    .replace(/&quot;/gi, '"')
-    .replace(/&apos;|&#39;/gi, "'")
-    .replace(/&amp;/gi, '&')
+    .replace(/<[^>]+>/g, ' ');
+
+  // Dos pasadas suaves por si el RSS trae entidades doblemente escapadas (&amp;#124;)
+  const decodificado = decodificarEntidades(decodificarEntidades(sinTags))
+    .replace(/<[^>]+>/g, ' ');
+
+  return decodificado
     .replace(/[\u0000-\u001F\u007F-\u009F\u200B-\u200F\uFEFF]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
@@ -92,18 +116,15 @@ export function extraerEntidadesClave(titular, descripcion) {
   const texto = `${titular}. ${descripcion}`;
   const entidades = new Set();
 
-  // Nombres propios / Organismos (palabras con mayúscula inicial fuera de inicio de oración)
   const matchesPropios = texto.match(/(?<!^|[.!?]\s)\b[A-ZÁÉÍÓÚÑ][a-záéíóúñ]{2,}(?:\s+[A-ZÁÉÍÓÚÑ][a-záéíóúñ]{2,})?\b/g) || [];
   for (const m of matchesPropios) {
     const norm = normalizarTexto(m);
     if (norm.length >= 4 && !STOPWORDS.has(norm)) entidades.add(norm);
   }
 
-  // Siglas relevantes (BCRA, INDEC, DNU, YPF, PAMI, etc.)
   const siglas = texto.match(/\b[A-Z]{3,6}\b/g) || [];
   for (const s of siglas) entidades.add(s.toLowerCase());
 
-  // Tokens largos informativos del titular
   const tokensTitular = normalizarTexto(titular).split(' ').filter(w => w.length >= 5 && !STOPWORDS.has(w));
   for (const t of tokensTitular.slice(0, 10)) entidades.add(t);
 
@@ -113,8 +134,9 @@ export function extraerEntidadesClave(titular, descripcion) {
 export function evaluarPiezaEditorial({ url, titular, descripcion, categoriasRss = [], fuente }) {
   const textoCompleto = `${titular} ${descripcion}`;
   const catStr = categoriasRss.join(' ');
+  const catNorm = normalizarTexto(catStr);
 
-  if (RUTAS_DESCARTE.test(url) || RUTAS_DESCARTE.test(`/${catStr}/`)) {
+  if (RUTAS_DESCARTE.test(url) || RUTAS_DESCARTE.test(`/${catNorm}/`)) {
     return { aceptada: false, motivo: 'seccion_excluida' };
   }
 
@@ -130,12 +152,13 @@ export function evaluarPiezaEditorial({ url, titular, descripcion, categoriasRss
   const es_patrocinado = PATRON_PATROCINADO.test(textoCompleto) || PATRON_PATROCINADO.test(url);
 
   if (es_patrocinado) tipo_pieza = 'publirreportaje';
-  else if (RUTAS_OPINION.test(url) || /\b(opinion|editorial|columna)\b/i.test(catStr)) tipo_pieza = 'opinion';
+  else if (RUTAS_OPINION.test(url) || /\b(opinion|editorial|columna)\b/i.test(catNorm)) tipo_pieza = 'opinion';
 
-  // Clasificar categoría unificada
+  // Clasificar categoría unificada sobre texto normalizado (sin problemas por tildes)
+  const textoCategoriaNorm = normalizarTexto(`${catStr} ${titular} ${descripcion.slice(0, 300)}`);
   let categoriaSlug = 'general';
   for (const regla of REGLAS_CATEGORIAS) {
-    if (regla.regex.test(`${catStr} ${titular} ${descripcion.slice(0, 300)}`)) {
+    if (regla.regex.test(textoCategoriaNorm)) {
       categoriaSlug = regla.slug;
       break;
     }

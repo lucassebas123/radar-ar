@@ -118,7 +118,6 @@ async function ejecutarIngesta() {
           .update(`${item.link}|${item.titular}`)
           .digest('hex');
 
-        // Retención cero: nunca persistimos el texto completo
         const { data: upserted, error: errIns } = await supabase
           .from('contenidos')
           .upsert({
@@ -163,7 +162,6 @@ async function ejecutarIngesta() {
 async function agruparYCompararHistorias() {
   const hace48h = new Date(Date.now() - 48 * 3600 * 1000).toISOString();
 
-  // Solo piezas fácticas (excluye opinión y publirreportajes del consenso fáctico)
   const { data: recientes, error } = await supabase
     .from('contenidos')
     .select('id, fuente_id, titular, extracto_publico, categoria_id, jurisdiccion_hecho_id, entidades_extraidas, shingles_hashes, publicado_en, fuentes(nombre, nivel_rigor, grupo_empresarial)')
@@ -178,19 +176,30 @@ async function agruparYCompararHistorias() {
     console.error('[Clustering] Error leyendo contenidos:', error.message);
     return;
   }
-  if (!recientes?.length) return;
+  if (!recientes?.length) {
+    console.log('[Clustering] Sin contenidos recientes en las últimas 48h.');
+    return;
+  }
 
-  const { data: yaVinculados } = await supabase
+  const idsRecientes = recientes.map(r => r.id);
+  const { data: yaVinculados, error: errV } = await supabase
     .from('historia_contenidos')
-    .select('contenido_id, historia_id');
-  const mapaVinculos = new Map((yaVinculados || []).map(v => [v.contenido_id, v.historia_id]));
+    .select('contenido_id, historia_id')
+    .in('contenido_id', idsRecientes);
 
+  if (errV) {
+    console.error('[Clustering] Error leyendo vínculos:', errV.message);
+    return;
+  }
+
+  const mapaVinculos = new Map((yaVinculados || []).map(v => [v.contenido_id, v.historia_id]));
   const historiasModificadas = new Set();
+  let nuevasHistorias = 0;
+  let agrupadosExistentes = 0;
 
   for (const art of recientes) {
     if (mapaVinculos.has(art.id)) continue;
 
-    // Buscar afinidad estricta con otros artículos ya vinculados (misma categoría o alta superposición de entidades)
     let mejorHistoriaId = null;
     let mejorSimilitud = 0;
 
@@ -221,6 +230,9 @@ async function agruparYCompararHistorias() {
         .single();
       if (errH || !nuevaH) continue;
       mejorHistoriaId = nuevaH.id;
+      nuevasHistorias++;
+    } else {
+      agrupadosExistentes++;
     }
 
     await supabase.from('historia_contenidos').upsert({
@@ -232,15 +244,27 @@ async function agruparYCompararHistorias() {
     historiasModificadas.add(mejorHistoriaId);
   }
 
-  // Recalcular eco circular + generar análisis IA blindado (máx 5 historias por ciclo para cuidar cuota Free)
+  console.log(
+    `[Clustering] Recientes=${recientes.length} yaVinculados=${yaVinculados?.length || 0} ` +
+    `nuevasHistorias=${nuevasHistorias} agrupados=${agrupadosExistentes} aRecalcular=${historiasModificadas.size}`
+  );
+
+  const iaHabilitada = Boolean(process.env.GEMINI_API_KEY);
+  const maxLlamadasIA = Number(process.env.GEMINI_MAX_POR_CICLO) || 5;
+  if (!iaHabilitada) {
+    console.log('[IA] GEMINI_API_KEY no configurada: se omite análisis comparativo.');
+  }
+
   let llamadasIA = 0;
+  let analisisGuardados = 0;
+
   for (const historiaId of historiasModificadas) {
     const { data: links } = await supabase
       .from('historia_contenidos')
       .select('contenido_id, contenidos(id, fuente_id, titular, extracto_publico, shingles_hashes, publicado_en, fuentes(nombre, nivel_rigor, grupo_empresarial))')
       .eq('historia_id', historiaId);
 
-    const arts = (links || []).map(l => ({
+    const arts = (links || []).filter(l => l.contenidos).map(l => ({
       ...l.contenidos,
       fuente_nombre: l.contenidos.fuentes.nombre,
       nivel_rigor: l.contenidos.fuentes.nivel_rigor,
@@ -268,12 +292,12 @@ async function agruparYCompararHistorias() {
       ultima_actualizacion: ultimaFecha
     }).eq('id', historiaId);
 
-    // Solo invocar IA cuando hay al menos 2 fuentes INDEPENDIENTES reales
-    if (eco.independientes >= 2 && llamadasIA < 5) {
+    if (iaHabilitada && eco.independientes >= 2 && llamadasIA < maxLlamadasIA) {
+      llamadasIA++;
       try {
         const analisis = await generarComparacionBlindada(arts);
-        llamadasIA++;
         if (analisis) {
+          analisisGuardados++;
           await supabase.from('historias').update({
             titulo_neutral: analisis.titulo_neutral
           }).eq('id', historiaId);
@@ -288,11 +312,12 @@ async function agruparYCompararHistorias() {
           });
         }
       } catch (err) {
-        console.warn(`[Comparador historia ${historiaId}] Rechazado por validador:`, err.message);
+        console.warn(`[Comparador historia ${historiaId}] Rechazado o error:`, err.message);
       }
     }
   }
-  console.log(`[Clustering] Historias actualizadas: ${historiasModificadas.size} (IA: ${llamadasIA})`);
+
+  console.log(`[Clustering] Historias actualizadas=${historiasModificadas.size} | IA intentadas=${llamadasIA} guardadas=${analisisGuardados}`);
 }
 
 ejecutarIngesta().catch(err => {

@@ -728,10 +728,23 @@ function renderContenidoModal(h, opts) {
     `;
 
     if (analisis.diferencias_enfoque?.length) {
+      const mapaMedios = new Map(todasNotas.map(n => [Number(n.id), n.fuentes?.nombre || 'Medio']));
+      const etiquetasTipo = {
+        oficial_unica: 'fuente oficial única',
+        voces_multiples: 'voces múltiples',
+        documento_publico: 'documento público',
+        fuentes_anonimas: 'fuentes anónimas',
+        sin_fuente_explicita: 'sin fuente explícita'
+      };
       html += `
         <section class="bloque-analisis">
           <h4>Diferencias de enfoque</h4>
-          <ul>${analisis.diferencias_enfoque.map(d => `<li>${escapeHtml(d.descripcion || d.enfoque || JSON.stringify(d))}</li>`).join('')}</ul>
+          <ul>${analisis.diferencias_enfoque.map(d => {
+            const medio = mapaMedios.get(Number(d.fuente_id));
+            const texto = d.foco_titular || d.descripcion || d.enfoque || '';
+            const tipo = etiquetasTipo[d.tipo_fuentes_citadas] ? ` (${etiquetasTipo[d.tipo_fuentes_citadas]})` : '';
+            return `<li>${medio ? `<strong>${escapeHtml(medio)}:</strong> ` : ''}${escapeHtml(texto)}${escapeHtml(tipo)}</li>`;
+          }).join('')}</ul>
         </section>
       `;
     }

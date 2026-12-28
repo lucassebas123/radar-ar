@@ -1714,3 +1714,22 @@ details.legal-accordion summary:hover {
     grid-template-columns: 1fr 1fr;
   }
 }
+
+/* ===== Logo de cabecera ===== */
+.brand-lockup {
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
+}
+.brand-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.brand-mark {
+  width: 44px;
+  height: 44px;
+  border-radius: 6px;
+  flex-shrink: 0;
+  border: 1px solid var(--border-strong);
+}

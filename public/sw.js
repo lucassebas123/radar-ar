@@ -1,5 +1,5 @@
-const CACHE_NAME = 'radar-ar-v3';
-const ASSETS = ['/', '/index.html', '/css/styles.css', '/js/app.js', '/manifest.webmanifest'];
+const CACHE_NAME = 'radar-ar-v4';
+const ASSETS = ['/', '/index.html', '/css/styles.css', '/js/app.js', '/manifest.webmanifest', '/favicon.svg'];
 
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE_NAME).then(c => c.addAll(ASSETS)));
