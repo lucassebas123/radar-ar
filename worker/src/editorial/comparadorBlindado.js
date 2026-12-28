@@ -21,6 +21,43 @@ const AnalisisSchema = z.object({
   })).max(4)
 });
 
+let modeloCacheado = null;
+
+function normalizarNombreModelo(raw = '') {
+  return String(raw).trim().replace(/^models\//i, '');
+}
+
+function puntajeModelo(name) {
+  const low = name.toLowerCase();
+  const mVer = low.match(/^gemini-(\d+(?:\.\d+)?)/);
+  const ver = mVer ? parseFloat(mVer[1]) : 0;
+  let score = ver * 100;
+  if (low.includes('flash')) score += 40;
+  if (low.includes('lite')) score -= 10;
+  if (low.includes('preview')) score -= 5;
+  if (/\d{3}$/.test(low) || /\d{2}-\d{4}$/.test(low)) score -= 3;
+  return score;
+}
+
+async function descubrirModeloDisponible(apiKey, timeoutMs) {
+  const res = await fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`,
+    { signal: AbortSignal.timeout(timeoutMs) }
+  );
+  if (!res.ok) return null;
+  const data = await res.json();
+  const candidatos = (data.models || [])
+    .filter(m => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent'))
+    .map(m => normalizarNombreModelo(m.name))
+    .filter(name =>
+      /^gemini-/i.test(name) &&
+      !/embedding|imagen|image|veo|tts|audio|live|computer-use|robotics|aqa|exp|learnlm/i.test(name)
+    )
+    .sort((a, b) => puntajeModelo(b) - puntajeModelo(a));
+
+  return candidatos[0] || null;
+}
+
 export function sanitizarTextoNoConfiable(texto = '') {
   return String(texto)
     .replace(/[\u0000-\u001F\u007F-\u009F\u200B-\u200F\u202A-\u202E\uFEFF]/g, ' ')
@@ -92,11 +129,21 @@ export function validarSalidaEditorial(jsonCrudo, articulos) {
   return parsed;
 }
 
+async function llamarGemini(model, apiKey, payload, timeoutMs) {
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+  return fetch(endpoint, {
+    method: 'POST',
+    signal: AbortSignal.timeout(timeoutMs),
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
+  });
+}
+
 export async function generarComparacionBlindada(articulos) {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey || articulos.length < 2) return null;
 
-  const model = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
+  let model = modeloCacheado || normalizarNombreModelo(process.env.GEMINI_MODEL) || 'gemini-2.5-flash';
   const timeoutMs = Number(process.env.GEMINI_TIMEOUT_MS) || 25000;
   const nonce = crypto.randomBytes(6).toString('hex');
   const tagIni = `DOC_TERCERO_${nonce}_INICIO`;
@@ -118,27 +165,35 @@ Eres un auditor periodístico técnico para Argentina. Contrasta únicamente los
     `${tagIni}\nID_CONTENIDO: ${a.id}\nMEDIO: ${a.fuente_nombre}\nTITULAR: ${sanitizarTextoNoConfiable(a.titular)}\nEXTRACTO: ${sanitizarTextoNoConfiable(a.extracto_publico)}\n${tagFin}`
   ).join('\n\n');
 
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
-  const res = await fetch(endpoint, {
-    method: 'POST',
-    signal: AbortSignal.timeout(timeoutMs),
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      system_instruction: { parts: [{ text: systemText }] },
-      contents: [{ role: 'user', parts: [{ text: userText }] }],
-      generationConfig: {
-        temperature: 0.1,
-        responseMimeType: 'application/json'
-      }
-    })
-  });
+  const payload = {
+    system_instruction: { parts: [{ text: systemText }] },
+    contents: [{ role: 'user', parts: [{ text: userText }] }],
+    generationConfig: {
+      temperature: 0.1,
+      responseMimeType: 'application/json'
+    }
+  };
+
+  let res = await llamarGemini(model, apiKey, payload, timeoutMs);
+
+  // Si el modelo configurado no existe (404), autodescubrir uno disponible y reintentar
+  if (res.status === 404) {
+    const detectado = await descubrirModeloDisponible(apiKey, timeoutMs);
+    if (detectado && detectado !== model) {
+      console.warn(`[IA] Modelo '${model}' devolvió 404; cambiando automáticamente a '${detectado}'`);
+      model = detectado;
+      modeloCacheado = detectado;
+      res = await llamarGemini(model, apiKey, payload, timeoutMs);
+    }
+  }
 
   if (!res.ok) {
-    const errTxt = (await res.text().catch(() => '')).replace(/\s+/g, ' ').slice(0, 140);
-    console.warn(`[IA] Degradación elegante (HTTP ${res.status}): ${errTxt}`);
+    const errTxt = (await res.text().catch(() => '')).replace(/\s+/g, ' ').slice(0, 180);
+    console.warn(`[IA] Degradación elegante (${model}, HTTP ${res.status}): ${errTxt}`);
     return null;
   }
 
+  modeloCacheado = model;
   const data = await res.json();
   const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
   if (!rawText) return null;
