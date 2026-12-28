@@ -11,6 +11,7 @@ function tokenValido(headerAuth = '') {
 }
 
 export default async function handler(req, res) {
+  res.setHeader('Cache-Control', 'no-store');
   if (req.method !== 'GET') return res.status(405).json({ error: 'Método no permitido' });
   if (!tokenValido(req.headers.authorization)) {
     return res.status(401).json({ error: 'No autorizado' });

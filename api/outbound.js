@@ -1,11 +1,12 @@
 import crypto from 'node:crypto';
 import { getSupabaseAdmin } from './_supabase.js';
 
+const FALLBACK_EFIMERO = crypto.randomBytes(32).toString('hex');
 const BOTS_REGEX = /(bot|crawl|spider|slurp|mediapartners|headless|python-requests|curl|wget|lighthouse|uptime)/i;
 
 function hashVisitanteDiario(ip, ua) {
   const fecha = new Date().toISOString().slice(0, 10);
-  const secret = process.env.BEACON_SECRET_MASTER || 'dev_secret_cambiar';
+  const secret = process.env.BEACON_SECRET_MASTER || FALLBACK_EFIMERO;
   const salDiaria = crypto.createHmac('sha256', secret).update(fecha).digest('hex');
   return crypto.createHash('sha256').update(`${ip}|${ua}|${salDiaria}`).digest('hex');
 }
