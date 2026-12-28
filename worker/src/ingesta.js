@@ -46,6 +46,62 @@ function normalizarItem(item) {
   return { titular, link, descripcion, fecha, categoriasRss };
 }
 
+async function obtenerArticulosHistoria(historiaId) {
+  const { data: links, error } = await supabase
+    .from('historia_contenidos')
+    .select('contenido_id, contenidos(id, fuente_id, titular, extracto_publico, shingles_hashes, publicado_en, fuentes(nombre, nivel_rigor, grupo_empresarial))')
+    .eq('historia_id', historiaId);
+
+  if (error) {
+    console.warn(`[Clustering] Error leyendo artículos de historia ${historiaId}:`, error.message);
+    return [];
+  }
+
+  return (links || []).filter(l => l.contenidos).map(l => ({
+    ...l.contenidos,
+    fuente_nombre: l.contenidos.fuentes.nombre,
+    nivel_rigor: l.contenidos.fuentes.nivel_rigor,
+    grupo_empresarial: l.contenidos.fuentes.grupo_empresarial
+  }));
+}
+
+async function analizarYGuardarIA(historiaId, arts) {
+  try {
+    const analisis = await generarComparacionBlindada(arts);
+    if (!analisis) return false;
+
+    const { error: errTit } = await supabase
+      .from('historias')
+      .update({ titulo_neutral: analisis.titulo_neutral })
+      .eq('id', historiaId);
+    if (errTit) {
+      console.warn(`[IA historia ${historiaId}] Error actualizando título:`, errTit.message);
+    }
+
+    const { error: errIns } = await supabase
+      .from('analisis_comparativos')
+      .upsert({
+        historia_id: historiaId,
+        es_causa_penal_sin_condena: analisis.es_causa_penal_sin_condena,
+        consenso_factico: analisis.consenso_factico,
+        diferencias_enfoque: analisis.diferencias_enfoque,
+        datos_exclusivos_o_discrepancias: analisis.datos_exclusivos_o_discrepancias,
+        generado_en: new Date().toISOString()
+      }, { onConflict: 'historia_id' });
+
+    if (errIns) {
+      console.error(`[IA historia ${historiaId}] Error guardando análisis en DB:`, errIns.message);
+      return false;
+    }
+
+    console.log(`[IA historia ${historiaId}] OK -> "${analisis.titulo_neutral}"`);
+    return true;
+  } catch (err) {
+    console.warn(`[Comparador historia ${historiaId}] Rechazado o error:`, err.message);
+    return false;
+  }
+}
+
 async function ejecutarIngesta() {
   console.log('[Ingesta] Iniciando ciclo seguro...');
 
@@ -257,20 +313,10 @@ async function agruparYCompararHistorias() {
 
   let llamadasIA = 0;
   let analisisGuardados = 0;
+  const intentadasIA = new Set();
 
   for (const historiaId of historiasModificadas) {
-    const { data: links } = await supabase
-      .from('historia_contenidos')
-      .select('contenido_id, contenidos(id, fuente_id, titular, extracto_publico, shingles_hashes, publicado_en, fuentes(nombre, nivel_rigor, grupo_empresarial))')
-      .eq('historia_id', historiaId);
-
-    const arts = (links || []).filter(l => l.contenidos).map(l => ({
-      ...l.contenidos,
-      fuente_nombre: l.contenidos.fuentes.nombre,
-      nivel_rigor: l.contenidos.fuentes.nivel_rigor,
-      grupo_empresarial: l.contenidos.fuentes.grupo_empresarial
-    }));
-
+    const arts = await obtenerArticulosHistoria(historiaId);
     if (!arts.length) continue;
 
     const eco = calcularFuentesIndependientes(arts);
@@ -293,26 +339,42 @@ async function agruparYCompararHistorias() {
     }).eq('id', historiaId);
 
     if (iaHabilitada && eco.independientes >= 2 && llamadasIA < maxLlamadasIA) {
+      intentadasIA.add(historiaId);
       llamadasIA++;
-      try {
-        const analisis = await generarComparacionBlindada(arts);
-        if (analisis) {
-          analisisGuardados++;
-          await supabase.from('historias').update({
-            titulo_neutral: analisis.titulo_neutral
-          }).eq('id', historiaId);
+      if (await analizarYGuardarIA(historiaId, arts)) analisisGuardados++;
+    }
+  }
 
-          await supabase.from('analisis_comparativos').upsert({
-            historia_id: historiaId,
-            es_causa_penal_sin_condena: analisis.es_causa_penal_sin_condena,
-            consenso_factico: analisis.consenso_factico,
-            diferencias_enfoque: analisis.diferencias_enfoque,
-            datos_exclusivos_o_discrepancias: analisis.datos_exclusivos_o_discrepancias,
-            generado_en: new Date().toISOString()
-          });
-        }
-      } catch (err) {
-        console.warn(`[Comparador historia ${historiaId}] Rechazado o error:`, err.message);
+  // Backfill: completar historias contrastadas de portada que todavía no tienen análisis IA
+  if (iaHabilitada && llamadasIA < maxLlamadasIA) {
+    const { data: candidatas, error: errPend } = await supabase
+      .from('historias')
+      .select('id, analisis_comparativos(historia_id)')
+      .eq('estado', 'activa')
+      .gte('fuentes_independientes_n', 2)
+      .order('fuentes_independientes_n', { ascending: false })
+      .order('ultima_actualizacion', { ascending: false })
+      .limit(30);
+
+    if (errPend) {
+      console.warn('[IA Backfill] Error consultando pendientes:', errPend.message);
+    } else {
+      const pendientes = (candidatas || []).filter(h => {
+        if (intentadasIA.has(h.id)) return false;
+        const a = h.analisis_comparativos;
+        return !a || (Array.isArray(a) && a.length === 0);
+      });
+
+      for (const h of pendientes) {
+        if (llamadasIA >= maxLlamadasIA) break;
+        const arts = await obtenerArticulosHistoria(h.id);
+        if (arts.length < 2) continue;
+        const eco = calcularFuentesIndependientes(arts);
+        if (eco.independientes < 2) continue;
+
+        intentadasIA.add(h.id);
+        llamadasIA++;
+        if (await analizarYGuardarIA(h.id, arts)) analisisGuardados++;
       }
     }
   }
