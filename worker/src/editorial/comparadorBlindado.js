@@ -21,7 +21,7 @@ const AnalisisSchema = z.object({
   })).max(4)
 });
 
-let modeloCacheado = null;
+let modelosCache = null;
 
 function normalizarNombreModelo(raw = '') {
   return String(raw).trim().replace(/^models\//i, '');
@@ -32,30 +32,60 @@ function puntajeModelo(name) {
   const mVer = low.match(/^gemini-(\d+(?:\.\d+)?)/);
   const ver = mVer ? parseFloat(mVer[1]) : 0;
   let score = ver * 100;
-  if (low.includes('flash')) score += 40;
-  if (low.includes('lite')) score -= 10;
-  if (low.includes('preview')) score -= 5;
-  if (/\d{3}$/.test(low) || /\d{2}-\d{4}$/.test(low)) score -= 3;
+  if (low.includes('flash')) score += 45;
+  if (low.includes('lite')) score += 5; // Rápido y con menor saturación en capa gratuita
+  if (low.includes('preview')) score -= 8;
+  if (/\d{3}$/.test(low) || /\d{2}-\d{4}$/.test(low)) score -= 4;
   return score;
 }
 
-async function descubrirModeloDisponible(apiKey, timeoutMs) {
-  const res = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`,
-    { signal: AbortSignal.timeout(timeoutMs) }
-  );
-  if (!res.ok) return null;
-  const data = await res.json();
-  const candidatos = (data.models || [])
-    .filter(m => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent'))
-    .map(m => normalizarNombreModelo(m.name))
-    .filter(name =>
-      /^gemini-/i.test(name) &&
-      !/embedding|imagen|image|veo|tts|audio|live|computer-use|robotics|aqa|exp|learnlm/i.test(name)
-    )
-    .sort((a, b) => puntajeModelo(b) - puntajeModelo(a));
+async function obtenerModelosCandidatos(apiKey, timeoutMs) {
+  if (modelosCache && modelosCache.length) return modelosCache;
 
-  return candidatos[0] || null;
+  const preferido = normalizarNombreModelo(process.env.GEMINI_MODEL);
+  let descubiertos = [];
+
+  try {
+    const res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`,
+      { signal: AbortSignal.timeout(Math.min(timeoutMs, 15000)) }
+    );
+    if (res.ok) {
+      const data = await res.json();
+      descubiertos = (data.models || [])
+        .filter(m => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent'))
+        .map(m => normalizarNombreModelo(m.name))
+        .filter(name =>
+          /^gemini-/i.test(name) &&
+          !/embedding|imagen|image|veo|tts|audio|live|computer-use|robotics|aqa|exp|learnlm|vision/i.test(name)
+        )
+        .sort((a, b) => puntajeModelo(b) - puntajeModelo(a));
+    }
+  } catch (err) {
+    console.warn(`[IA] No se pudo listar modelos (${err.message})`);
+  }
+
+  const lista = [];
+  if (preferido) lista.push(preferido);
+  for (const m of descubiertos) {
+    if (!lista.includes(m)) lista.push(m);
+  }
+  if (!lista.length) lista.push('gemini-2.5-flash');
+
+  modelosCache = lista;
+  console.log(`[IA] Modelos candidatos: ${lista.slice(0, 6).join(', ')}`);
+  return modelosCache;
+}
+
+function promoverModelo(model) {
+  if (!modelosCache) return;
+  modelosCache = [model, ...modelosCache.filter(m => m !== model)];
+}
+
+function degradarModelo(model, eliminar = false) {
+  if (!modelosCache) return;
+  const resto = modelosCache.filter(m => m !== model);
+  modelosCache = eliminar ? resto : [...resto, model];
 }
 
 export function sanitizarTextoNoConfiable(texto = '') {
@@ -139,12 +169,16 @@ async function llamarGemini(model, apiKey, payload, timeoutMs) {
   });
 }
 
+const esperar = ms => new Promise(r => setTimeout(r, ms));
+
 export async function generarComparacionBlindada(articulos) {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey || articulos.length < 2) return null;
 
-  let model = modeloCacheado || normalizarNombreModelo(process.env.GEMINI_MODEL) || 'gemini-2.5-flash';
   const timeoutMs = Number(process.env.GEMINI_TIMEOUT_MS) || 25000;
+  const candidatos = [...(await obtenerModelosCandidatos(apiKey, timeoutMs))].slice(0, 4);
+  if (!candidatos.length) return null;
+
   const nonce = crypto.randomBytes(6).toString('hex');
   const tagIni = `DOC_TERCERO_${nonce}_INICIO`;
   const tagFin = `DOC_TERCERO_${nonce}_FIN`;
@@ -174,31 +208,46 @@ Eres un auditor periodístico técnico para Argentina. Contrasta únicamente los
     }
   };
 
-  let res = await llamarGemini(model, apiKey, payload, timeoutMs);
-
-  // Si el modelo configurado no existe (404), autodescubrir uno disponible y reintentar
-  if (res.status === 404) {
-    const detectado = await descubrirModeloDisponible(apiKey, timeoutMs);
-    if (detectado && detectado !== model) {
-      console.warn(`[IA] Modelo '${model}' devolvió 404; cambiando automáticamente a '${detectado}'`);
-      model = detectado;
-      modeloCacheado = detectado;
+  for (const model of candidatos) {
+    let res;
+    try {
       res = await llamarGemini(model, apiKey, payload, timeoutMs);
+    } catch (err) {
+      console.warn(`[IA] ${model} sin respuesta (${err.message}); rotando modelo...`);
+      degradarModelo(model, false);
+      await esperar(800);
+      continue;
     }
+
+    if (res.status === 404) {
+      console.warn(`[IA] ${model} devolvió 404; descartando...`);
+      degradarModelo(model, true);
+      continue;
+    }
+
+    if (res.status === 429 || res.status === 503) {
+      console.warn(`[IA] ${model} saturado (HTTP ${res.status}); rotando modelo...`);
+      degradarModelo(model, false);
+      await esperar(1200);
+      continue;
+    }
+
+    if (!res.ok) {
+      const errTxt = (await res.text().catch(() => '')).replace(/\s+/g, ' ').slice(0, 180);
+      console.warn(`[IA] Degradación elegante (${model}, HTTP ${res.status}): ${errTxt}`);
+      return null;
+    }
+
+    promoverModelo(model);
+    const data = await res.json();
+    const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+    if (!rawText) return null;
+
+    const limpio = rawText.replace(/^```(?:json)?\s*|\s*```$/gi, '').trim();
+    const parsed = JSON.parse(limpio);
+    return validarSalidaEditorial(parsed, muestra);
   }
 
-  if (!res.ok) {
-    const errTxt = (await res.text().catch(() => '')).replace(/\s+/g, ' ').slice(0, 180);
-    console.warn(`[IA] Degradación elegante (${model}, HTTP ${res.status}): ${errTxt}`);
-    return null;
-  }
-
-  modeloCacheado = model;
-  const data = await res.json();
-  const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-  if (!rawText) return null;
-
-  const limpio = rawText.replace(/^```(?:json)?\s*|\s*```$/gi, '').trim();
-  const parsed = JSON.parse(limpio);
-  return validarSalidaEditorial(parsed, muestra);
+  console.warn('[IA] Todos los modelos candidatos estuvieron saturados en este intento.');
+  return null;
 }
