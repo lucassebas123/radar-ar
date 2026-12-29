@@ -33,6 +33,7 @@ export default async function handler(req, res) {
 
     return res.status(200).json({ fuentes: fuentes || [], jurisdicciones: jurisdicciones || [], categorias: categorias || [], notas });
   } catch (err) {
-    return res.status(500).json({ error: 'Error consultando kiosco', detalle: err.message });
+    console.error('[API /kiosco]', err);
+    return res.status(500).json({ error: 'Error consultando kiosco' });
   }
 }

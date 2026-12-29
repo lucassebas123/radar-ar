@@ -49,7 +49,7 @@ function normalizarItem(item) {
 async function obtenerArticulosHistoria(historiaId) {
   const { data: links, error } = await supabase
     .from('historia_contenidos')
-    .select('contenido_id, contenidos(id, fuente_id, titular, extracto_publico, shingles_hashes, publicado_en, fuentes(nombre, nivel_rigor, grupo_empresarial))')
+    .select('contenido_id, contenidos(id, fuente_id, titular, extracto_publico, es_encuesta_electoral, shingles_hashes, publicado_en, fuentes(nombre, nivel_rigor, grupo_empresarial))')
     .eq('historia_id', historiaId);
 
   if (error) {
@@ -187,6 +187,7 @@ async function ejecutarIngesta() {
             jurisdiccion_hecho_id: evalRes.jurisdiccionHechoId,
             es_nacional: evalRes.esNacional,
             es_patrocinado: evalRes.es_patrocinado,
+            es_encuesta_electoral: evalRes.es_encuesta_electoral,
             entidades_extraidas: evalRes.entidades,
             shingles_hashes: evalRes.shinglesHashes,
             publicado_en: item.fecha
@@ -335,6 +336,7 @@ async function agruparYCompararHistorias() {
       fuentes_independientes_n: eco.independientes,
       nivel_verificacion: eco.nivelVerificacion,
       es_gacetilla_masiva: eco.esGacetillaMasiva,
+      es_encuesta_electoral: arts.some(a => a.es_encuesta_electoral),
       ultima_actualizacion: ultimaFecha
     }).eq('id', historiaId);
 

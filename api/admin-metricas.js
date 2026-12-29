@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import { getSupabaseAdmin } from './_supabase.js';
+import { verificarRateLimit } from './_rateLimit.js';
 
 function tokenValido(headerAuth = '') {
   const esperado = process.env.ADMIN_SECRET_TOKEN;
@@ -11,8 +12,13 @@ function tokenValido(headerAuth = '') {
 }
 
 export default async function handler(req, res) {
-  res.setHeader('Cache-Control', 'no-store');
   if (req.method !== 'GET') return res.status(405).json({ error: 'Método no permitido' });
+
+  const ip = (req.headers['x-forwarded-for'] || '').toString().split(',')[0].trim() || '0.0.0.0';
+  if (!verificarRateLimit(ip, 'admin', 10, 60_000)) {
+    return res.status(429).json({ error: 'Demasiados intentos' });
+  }
+
   if (!tokenValido(req.headers.authorization)) {
     return res.status(401).json({ error: 'No autorizado' });
   }
@@ -29,6 +35,7 @@ export default async function handler(req, res) {
       medios: data || []
     });
   } catch (err) {
-    return res.status(500).json({ error: 'Error generando reporte privado', detalle: err.message });
+    console.error('[API /admin-metricas]', err);
+    return res.status(500).json({ error: 'Error generando reporte privado' });
   }
 }

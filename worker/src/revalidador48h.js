@@ -1,26 +1,78 @@
 import 'dotenv/config';
 import { createClient } from '@supabase/supabase-js';
-import ws from 'ws';
-import { fetchSeguro } from './security/ssrfGuard.js';
+import { fetchSeguro, verificarRobotsTxt } from './security/ssrfGuard.js';
+import { calcularFuentesIndependientes } from './editorial/filtrosCalidad.js';
 
 const supabase = createClient(
   process.env.SUPABASE_URL,
   process.env.SUPABASE_SERVICE_ROLE_KEY,
-  { auth: { persistSession: false }, realtime: { transport: ws } }
+  { auth: { persistSession: false } }
 );
+
+async function recalcularHistoria(historiaId) {
+  const { data: links, error } = await supabase
+    .from('historia_contenidos')
+    .select('contenido_id, contenidos(id, fuente_id, estado_origen, es_encuesta_electoral, shingles_hashes, publicado_en, fuentes(nivel_rigor, grupo_empresarial))')
+    .eq('historia_id', historiaId);
+
+  if (error) throw error;
+
+  const vivos = (links || [])
+    .map(l => l.contenidos)
+    .filter(c => c && c.estado_origen !== 'eliminado_en_origen')
+    .map(c => ({
+      ...c,
+      nivel_rigor: c.fuentes?.nivel_rigor,
+      grupo_empresarial: c.fuentes?.grupo_empresarial
+    }));
+
+  if (vivos.length === 0) {
+    await supabase.from('historias').update({ estado: 'dada_de_baja' }).eq('id', historiaId);
+    await supabase.from('analisis_comparativos').delete().eq('historia_id', historiaId);
+    return;
+  }
+
+  const eco = calcularFuentesIndependientes(vivos);
+  for (const c of vivos) {
+    await supabase
+      .from('historia_contenidos')
+      .update({ es_replica: eco.mapaReplicas.get(c.id) || false })
+      .eq('historia_id', historiaId)
+      .eq('contenido_id', c.id);
+  }
+
+  await supabase.from('historias').update({
+    cantidad_medios: vivos.length,
+    fuentes_independientes_n: eco.independientes,
+    nivel_verificacion: eco.nivelVerificacion,
+    es_gacetilla_masiva: eco.esGacetillaMasiva,
+    es_encuesta_electoral: vivos.some(c => c.es_encuesta_electoral)
+  }).eq('id', historiaId);
+
+  if (eco.independientes < 2) {
+    await supabase.from('analisis_comparativos').delete().eq('historia_id', historiaId);
+  }
+}
 
 async function revalidar() {
   const hace48h = new Date(Date.now() - 48 * 3600 * 1000).toISOString();
-  const { data: notas } = await supabase
+  const { data: notas, error } = await supabase
     .from('contenidos')
     .select('id, fuente_id, url_original')
     .eq('estado_origen', 'activo')
     .gte('publicado_en', hace48h)
     .limit(100);
 
+  if (error) throw new Error(`Error leyendo contenidos para revalidar: ${error.message}`);
+
+  const historiasAfectadas = new Set();
   let bajas = 0;
+
   for (const nota of notas || []) {
     try {
+      const robots = await verificarRobotsTxt(nota.url_original);
+      if (!robots.permitido) continue;
+
       const res = await fetchSeguro(nota.url_original, { method: 'HEAD' });
       if (res.status === 404 || res.status === 410) {
         await supabase
@@ -34,13 +86,25 @@ async function revalidar() {
           p_contenido_id: nota.id,
           p_detalle: { http_status: res.status, url: nota.url_original }
         });
+
+        const { data: rels } = await supabase
+          .from('historia_contenidos')
+          .select('historia_id')
+          .eq('contenido_id', nota.id);
+
+        for (const r of rels || []) historiasAfectadas.add(r.historia_id);
         bajas++;
       }
     } catch {
-      // Fallo temporal de red: no dar de baja prematuramente
+      // Error temporal de red: no dar de baja
     }
   }
-  console.log(`[Revalidador 48h] Revisadas: ${(notas || []).length}, dadas de baja: ${bajas}`);
+
+  for (const hId of historiasAfectadas) {
+    await recalcularHistoria(hId);
+  }
+
+  console.log(`[Revalidador 48h] Revisadas: ${(notas || []).length}, bajas: ${bajas}, historias recalculadas: ${historiasAfectadas.size}`);
 }
 
 revalidar().catch(err => {

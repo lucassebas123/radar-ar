@@ -1,24 +1,67 @@
 import { getSupabaseAdmin } from './_supabase.js';
 
+function escaparLike(str = '') {
+  return String(str)
+    .trim()
+    .slice(0, 80)
+    .replace(/\\/g, '\\\\')
+    .replace(/%/g, '\\%')
+    .replace(/_/g, '\\_');
+}
+
 export default async function handler(req, res) {
   if (req.method !== 'GET') return res.status(405).json({ error: 'Método no permitido' });
 
   try {
     const supabase = getSupabaseAdmin();
     const {
+      historia_id = '',
       provincia = '',
       categoria = '',
+      rigor = '',
+      medio_id = '',
+      acceso_libre = 'false',
       desde = '',
       hasta = '',
-      horas = '',
-      nivel = '',
-      orden = 'cobertura',
       solo_contrastadas = 'false',
       ocultar_gacetillas = 'false',
-      q = ''
+      q = '',
+      page = '1',
+      limit = '25'
     } = req.query;
 
-    let query = supabase
+    const modoVeda = process.env.MODO_VEDA_ELECTORAL === 'true';
+    const pageNum = Math.max(1, Number(page) || 1);
+    const limitNum = Math.min(50, Math.max(1, Number(limit) || 25));
+    const offset = (pageNum - 1) * limitNum;
+
+    const { data: idsRows, error: errRpc } = await supabase.rpc('filtrar_historias_ids', {
+      p_historia_id: historia_id ? Number(historia_id) : null,
+      p_provincia: provincia || null,
+      p_categoria_slug: categoria || null,
+      p_rigor: ['A', 'B', 'C'].includes(rigor) ? rigor : null,
+      p_medio_id: medio_id ? Number(medio_id) : null,
+      p_acceso_libre: acceso_libre === 'true',
+      p_desde: desde ? `${desde}T00:00:00Z` : null,
+      p_hasta: hasta ? `${hasta}T23:59:59Z` : null,
+      p_solo_contrastadas: solo_contrastadas === 'true',
+      p_ocultar_gacetillas: ocultar_gacetillas === 'true',
+      p_modo_veda: modoVeda,
+      p_query_escapada: q ? escaparLike(q) : null,
+      p_limit: limitNum,
+      p_offset: offset
+    });
+
+    if (errRpc) throw errRpc;
+
+    const ids = (idsRows || []).map(r => r.historia_id);
+    const total = Number(idsRows?.[0]?.total_encontradas || 0);
+
+    if (!ids.length) {
+      return res.status(200).json({ modo_veda: modoVeda, total: 0, page: pageNum, limit: limitNum, historias: [] });
+    }
+
+    const { data: historias, error: errH } = await supabase
       .from('historias')
       .select(`
         id, titulo_neutral, nivel_verificacion, cantidad_medios,
@@ -39,63 +82,30 @@ export default async function handler(req, res) {
           )
         )
       `)
-      .eq('estado', 'activa');
+      .in('id', ids);
 
-    if (orden === 'recientes') {
-      query = query.order('ultima_actualizacion', { ascending: false });
-    } else if (orden === 'medios') {
-      query = query
-        .order('cantidad_medios', { ascending: false })
-        .order('ultima_actualizacion', { ascending: false });
-    } else {
-      query = query
-        .order('fuentes_independientes_n', { ascending: false })
-        .order('ultima_actualizacion', { ascending: false });
-    }
+    if (errH) throw errH;
 
-    query = query.limit(categoria ? 120 : 60);
-
-    // Cumplimiento Código Electoral Nacional (Veda)
-    if (process.env.MODO_VEDA_ELECTORAL === 'true') {
-      query = query.eq('es_encuesta_electoral', false);
-    }
-
-    if (provincia) query = query.eq('jurisdiccion_principal_id', provincia);
-    if (solo_contrastadas === 'true') query = query.gte('fuentes_independientes_n', 2);
-    if (ocultar_gacetillas === 'true') query = query.eq('es_gacetilla_masiva', false);
-    if (['documentado', 'contrastado', 'fuente_unica'].includes(nivel)) {
-      query = query.eq('nivel_verificacion', nivel);
-    }
-
-    const horasNum = Number(horas);
-    if (Number.isFinite(horasNum) && horasNum > 0 && horasNum <= 720) {
-      const cutoff = new Date(Date.now() - horasNum * 3600 * 1000).toISOString();
-      query = query.gte('ultima_actualizacion', cutoff);
-    }
-
-    if (desde) query = query.gte('ultima_actualizacion', `${desde}T00:00:00Z`);
-    if (hasta) query = query.lte('ultima_actualizacion', `${hasta}T23:59:59Z`);
-    if (q) query = query.ilike('titulo_neutral', `%${String(q).slice(0, 80)}%`);
-
-    const { data, error } = await query;
-    if (error) throw error;
-
-    const filtradas = (data || [])
-      .filter(h => !categoria || h.categorias?.slug === categoria)
+    const mapa = new Map((historias || []).map(h => [h.id, h]));
+    const ordenadas = ids
+      .map(id => mapa.get(id))
+      .filter(Boolean)
       .map(h => ({
         ...h,
         historia_contenidos: (h.historia_contenidos || []).filter(
           hc => hc.contenidos && hc.contenidos.estado_origen !== 'eliminado_en_origen'
         )
-      }))
-      .filter(h => h.historia_contenidos.length > 0);
+      }));
 
     return res.status(200).json({
-      modo_veda: process.env.MODO_VEDA_ELECTORAL === 'true',
-      total: filtradas.length,
-      historias: filtradas
+      modo_veda: modoVeda,
+      total,
+      page: pageNum,
+      limit: limitNum,
+      historias: ordenadas
     });
   } catch (err) {
-    return res.status(500).json({ error: 'Error consultando historias', detalle: err.message });
+    console.error('[API /historias]', err);
+    return res.status(500).json({ error: 'No se pudieron cargar las historias' });
   }
 }
