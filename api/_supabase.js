@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
+import { WebSocket as UndiciWebSocket } from 'undici';
 import ws from 'ws';
 
 export function getSupabaseAdmin() {

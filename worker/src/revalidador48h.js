@@ -1,12 +1,13 @@
 import 'dotenv/config';
 import { createClient } from '@supabase/supabase-js';
+import { WebSocket as UndiciWebSocket } from 'undici';
 import { fetchSeguro, verificarRobotsTxt } from './security/ssrfGuard.js';
 import { calcularFuentesIndependientes } from './editorial/filtrosCalidad.js';
 
 const supabase = createClient(
   process.env.SUPABASE_URL,
   process.env.SUPABASE_SERVICE_ROLE_KEY,
-  { auth: { persistSession: false } }
+  { auth: { persistSession: false }, realtime: { transport: globalThis.WebSocket ?? UndiciWebSocket } }
 );
 
 async function recalcularHistoria(historiaId) {
