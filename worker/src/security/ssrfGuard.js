@@ -54,40 +54,63 @@ export function esIpPrivadaOReservada(ip) {
   );
 }
 
+export function lookupSeguro(hostname, options, callback) {
+  const opts = typeof options === 'function' ? {} : (options || {});
+  const cb = typeof options === 'function' ? options : callback;
+
+  dns.lookup(hostname, { all: true }, (err, addresses) => {
+    if (err) return cb(err);
+    if (!addresses || !addresses.length) {
+      return cb(new Error(`Sin resolución DNS para ${hostname}`));
+    }
+    for (const entry of addresses) {
+      if (esIpPrivadaOReservada(entry.address)) {
+        return cb(new Error(`SSRF bloqueado: ${hostname} -> ${entry.address}`));
+      }
+    }
+    if (opts.all) return cb(null, addresses);
+    return cb(null, addresses[0].address, addresses[0].family);
+  });
+}
+
 export const agenteHttpSeguro = new Agent({
   connectTimeout: 10000,
   headersTimeout: 12000,
   bodyTimeout: 15000,
   connect: {
-    lookup: (hostname, options, callback) => {
-      dns.lookup(hostname, { all: true }, (err, addresses) => {
-        if (err) return callback(err);
-        for (const entry of addresses) {
-          if (esIpPrivadaOReservada(entry.address)) {
-            return callback(new Error(`SSRF bloqueado: ${hostname} -> ${entry.address}`));
-          }
-        }
-        callback(null, addresses[0].address, addresses[0].family);
-      });
-    }
+    lookup: lookupSeguro
   }
 });
 
-export async function fetchSeguro(urlStr, opts = {}) {
-  const url = new URL(urlStr);
-  if (!['http:', 'https:'].includes(url.protocol)) {
-    throw new Error(`Protocolo no permitido: ${url.protocol}`);
+export async function fetchSeguro(urlStr, opts = {}, maxRedirects = 3) {
+  let actual = urlStr;
+
+  for (let salto = 0; salto <= maxRedirects; salto++) {
+    const url = new URL(actual);
+    if (!['http:', 'https:'].includes(url.protocol)) {
+      throw new Error(`Protocolo no permitido: ${url.protocol}`);
+    }
+
+    const res = await undiciFetch(url.toString(), {
+      dispatcher: agenteHttpSeguro,
+      redirect: 'manual',
+      headers: {
+        'User-Agent': 'RadarInformativoAR-Bot/1.0 (+https://radar-ar.com.ar/#transparencia)',
+        'Accept': 'application/rss+xml, application/xml, text/xml, text/plain;q=0.9',
+        ...(opts.headers || {})
+      },
+      ...opts
+    });
+
+    if ([301, 302, 303, 307, 308].includes(res.status)) {
+      const loc = res.headers.get('location');
+      if (!loc || salto === maxRedirects) return res;
+      actual = new URL(loc, url).toString();
+      continue;
+    }
+
+    return res;
   }
-  return undiciFetch(url.toString(), {
-    dispatcher: agenteHttpSeguro,
-    redirect: 'manual',
-    headers: {
-      'User-Agent': 'RadarInformativoAR-Bot/1.0 (+https://radar-ar.com.ar/#transparencia)',
-      'Accept': 'application/rss+xml, application/xml, text/xml, text/plain;q=0.9',
-      ...(opts.headers || {})
-    },
-    ...opts
-  });
 }
 
 const cacheRobots = new Map();
@@ -123,7 +146,8 @@ export async function verificarRobotsTxt(urlObjetivo) {
         reglas = { estado: 'reglas', disallow, motivo: 'permitido' };
       }
     } catch (err) {
-      reglas = { estado: 'bloquear_todo', disallow: ['/'], motivo: `robots_error_fail_closed:${err.message.slice(0, 50)}` };
+      const detalle = err.cause?.message || err.message || 'error';
+      reglas = { estado: 'bloquear_todo', disallow: ['/'], motivo: `robots_error_fail_closed:${detalle.slice(0, 60)}` };
     }
     cacheRobots.set(origin, reglas);
   }

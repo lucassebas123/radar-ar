@@ -21,9 +21,10 @@ const AnalisisSchema = z.object({
   })).max(4)
 });
 
-const VERBOS_PENALES_ASERTIVOS = /\b(asesinó|mató|robó|estafó|violó|traficó|es culpable|cometió el delito|ejecutó el crimen)\b/i;
-const ATRIBUCION_O_POTENCIAL = /\b(habría|presuntamente|según|denunció|imputado|investigado|informó|indicó|acusa|sospechado)\b/i;
-const MENOR_CON_NOMBRE = /\b(menor|niñ[oa]|adolescente|chico|chica)\b[^.]{0,45}\b([A-ZÁÉÍÓÚÑ][a-záéíóúñ]{2,}\s+[A-ZÁÉÍÓÚÑ][a-záéíóúñ]{2,}|[A-Z]\.\s*[A-Z]\.)/;
+// Límites Unicode reales para español (evita el bug de \b con palabras terminadas en tilde como robó/asesinó)
+const VERBOS_PENALES_ASERTIVOS = /(?<![\p{L}\p{N}_])(asesinó|mató|robó|estafó|violó|traficó|es culpable|cometió el delito|ejecutó el crimen)(?![\p{L}\p{N}_])/iu;
+const ATRIBUCION_O_POTENCIAL = /(?<![\p{L}\p{N}_])(habría|habrían|presuntamente|según|denunció|imputado|imputada|investigado|investigada|informó|indicó|acusa|sospechado|sospechada)(?![\p{L}\p{N}_])/iu;
+const MENOR_CON_NOMBRE = /(?<![\p{L}\p{N}_])(menor|niñ[oa]|adolescente|chico|chica)(?![\p{L}\p{N}_])[^.]{0,45}(?<![\p{L}\p{N}_])([A-ZÁÉÍÓÚÑ][a-záéíóúñ]{2,}\s+[A-ZÁÉÍÓÚÑ][a-záéíóúñ]{2,}|[A-Z]\.\s*[A-Z]\.)/u;
 
 export function sanitizarTextoNoConfiable(texto = '') {
   return String(texto)
