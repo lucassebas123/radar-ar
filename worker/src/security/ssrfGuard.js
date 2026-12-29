@@ -54,11 +54,14 @@ export function esIpPrivadaOReservada(ip) {
   );
 }
 
+// Conserva soporte a options.all (Node 20 / undici 7) y valida TODAS las IPs resueltas
 export function lookupSeguro(hostname, options, callback) {
-  const opts = typeof options === 'function' ? {} : (options || {});
+  const opts = typeof options === 'number'
+    ? { family: options }
+    : (typeof options === 'function' ? {} : (options || {}));
   const cb = typeof options === 'function' ? options : callback;
 
-  dns.lookup(hostname, { all: true }, (err, addresses) => {
+  dns.lookup(hostname, { family: opts.family || 0, all: true }, (err, addresses) => {
     if (err) return cb(err);
     if (!addresses || !addresses.length) {
       return cb(new Error(`Sin resolución DNS para ${hostname}`));
@@ -82,7 +85,8 @@ export const agenteHttpSeguro = new Agent({
   }
 });
 
-export async function fetchSeguro(urlStr, opts = {}, maxRedirects = 3) {
+export async function fetchSeguro(urlStr, opts = {}, maxRedirects = 4) {
+  const { headers: customHeaders, ...fetchOpts } = opts;
   let actual = urlStr;
 
   for (let salto = 0; salto <= maxRedirects; salto++) {
@@ -93,17 +97,18 @@ export async function fetchSeguro(urlStr, opts = {}, maxRedirects = 3) {
 
     const res = await undiciFetch(url.toString(), {
       dispatcher: agenteHttpSeguro,
+      ...fetchOpts,
       redirect: 'manual',
       headers: {
         'User-Agent': 'RadarInformativoAR-Bot/1.0 (+https://radar-ar.com.ar/#transparencia)',
-        'Accept': 'application/rss+xml, application/xml, text/xml, text/plain;q=0.9',
-        ...(opts.headers || {})
-      },
-      ...opts
+        'Accept': 'application/rss+xml, application/atom+xml, application/xml, text/xml;q=0.9, */*;q=0.8',
+        ...(customHeaders || {})
+      }
     });
 
     if ([301, 302, 303, 307, 308].includes(res.status)) {
       const loc = res.headers.get('location');
+      await res.body?.cancel();
       if (!loc || salto === maxRedirects) return res;
       actual = new URL(loc, url).toString();
       continue;
@@ -113,50 +118,110 @@ export async function fetchSeguro(urlStr, opts = {}, maxRedirects = 3) {
   }
 }
 
+function coincideRuta(pathTarget, ruta) {
+  const anclado = ruta.endsWith('$');
+  const base = anclado ? ruta.slice(0, -1) : ruta;
+  const escaped = base.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*');
+  return new RegExp(`^${escaped}${anclado ? '$' : ''}`).test(pathTarget);
+}
+
+function especificidad(ruta) {
+  return ruta.replace(/[*$]/g, '').length;
+}
+
 const cacheRobots = new Map();
 
+// Verificación de robots.txt (RFC 9309: prioridad a RadarInformativoAR-Bot,
+// soporte Allow/Disallow con regla más específica y Allow ganador en empate)
 export async function verificarRobotsTxt(urlObjetivo) {
   const u = new URL(urlObjetivo);
   const origin = `${u.protocol}//${u.host}`;
+  const ahora = Date.now();
+  const cached = cacheRobots.get(origin);
 
-  let reglas = cacheRobots.get(origin);
-  if (!reglas) {
+  let reglas;
+  if (cached && cached.expiraEn > ahora) {
+    reglas = cached.reglas;
+  } else {
     try {
       const res = await fetchSeguro(`${origin}/robots.txt`);
       if (res.status === 404 || res.status === 410) {
-        reglas = { estado: 'permitir_todo', disallow: [], motivo: `robots_http_${res.status}` };
+        reglas = { estado: 'permitir_todo', reglas: [], motivo: `robots_http_${res.status}` };
       } else if (res.status >= 500) {
-        reglas = { estado: 'bloquear_todo', disallow: ['/'], motivo: `robots_fail_closed_${res.status}` };
+        reglas = { estado: 'bloquear_todo', reglas: ['/'], motivo: `robots_fail_closed_${res.status}` };
       } else if (!res.ok) {
-        reglas = { estado: 'permitir_todo', disallow: [], motivo: `robots_http_${res.status}` };
+        reglas = { estado: 'permitir_todo', reglas: [], motivo: `robots_http_${res.status}` };
       } else {
         const texto = await res.text();
-        const disallow = [];
-        let aplica = false;
+        const reglasBot = [];
+        const reglasGeneral = [];
+        let grupoActual = [];
+        let enReglas = false;
+
         for (const raw of texto.split(/\r?\n/)) {
           const linea = raw.split('#')[0].trim();
           if (!linea) continue;
-          if (/^user-agent:\s*(\*|radarinformativoar-bot)/i.test(linea)) aplica = true;
-          else if (/^user-agent:/i.test(linea)) aplica = false;
-          else if (aplica && /^disallow:/i.test(linea)) {
-            const ruta = linea.replace(/^disallow:/i, '').trim();
-            if (ruta) disallow.push(ruta);
+
+          const mUa = linea.match(/^user-agent:\s*(.+)$/i);
+          if (mUa) {
+            if (enReglas) {
+              grupoActual = [];
+              enReglas = false;
+            }
+            grupoActual.push(mUa[1].trim().toLowerCase());
+            continue;
+          }
+
+          const mRule = linea.match(/^(allow|disallow):\s*(.*)$/i);
+          if (mRule && grupoActual.length) {
+            enReglas = true;
+            const tipo = mRule[1].toLowerCase();
+            const ruta = mRule[2].trim();
+            if (!ruta) continue; // Disallow: vacío equivale a permitir todo
+
+            const regla = { tipo, ruta };
+            if (grupoActual.some(ua => ua.includes('radarinformativoar-bot'))) {
+              reglasBot.push(regla);
+            }
+            if (grupoActual.includes('*')) {
+              reglasGeneral.push(regla);
+            }
           }
         }
-        reglas = { estado: 'reglas', disallow, motivo: 'permitido' };
+
+        // Grupo específico tiene prioridad sobre "*" (RFC 9309)
+        const activas = reglasBot.length ? reglasBot : reglasGeneral;
+        reglas = { estado: 'reglas', reglas: activas, motivo: 'permitido' };
       }
     } catch (err) {
       const detalle = err.cause?.message || err.message || 'error';
-      reglas = { estado: 'bloquear_todo', disallow: ['/'], motivo: `robots_error_fail_closed:${detalle.slice(0, 60)}` };
+      reglas = { estado: 'bloquear_todo', reglas: ['/'], motivo: `robots_error_fail_closed:${detalle.slice(0, 60)}` };
     }
-    cacheRobots.set(origin, reglas);
+    cacheRobots.set(origin, {
+      reglas,
+      expiraEn: ahora + (reglas.estado === 'bloquear_todo' ? 120_000 : 600_000)
+    });
   }
 
   if (reglas.estado === 'bloquear_todo') return { permitido: false, motivo: reglas.motivo };
-  for (const ruta of reglas.disallow) {
-    if (ruta === '/' || (ruta.length > 1 && u.pathname.startsWith(ruta))) {
-      return { permitido: false, motivo: `disallow:${ruta}` };
+  if (reglas.estado === 'permitir_todo') return { permitido: true, motivo: reglas.motivo };
+
+  const pathTarget = `${u.pathname}${u.search}`;
+  let mejor = null;
+  for (const r of reglas.reglas) {
+    if (coincideRuta(pathTarget, r.ruta)) {
+      if (
+        !mejor ||
+        especificidad(r.ruta) > especificidad(mejor.ruta) ||
+        (especificidad(r.ruta) === especificidad(mejor.ruta) && r.tipo === 'allow')
+      ) {
+        mejor = r;
+      }
     }
   }
-  return { permitido: true, motivo: reglas.motivo };
+
+  if (mejor && mejor.tipo === 'disallow') {
+    return { permitido: false, motivo: `disallow:${mejor.ruta}` };
+  }
+  return { permitido: true, motivo: 'permitido' };
 }

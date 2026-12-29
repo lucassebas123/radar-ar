@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import { getSupabaseAdmin } from './_supabase.js';
-import { verificarRateLimit } from './_rateLimit.js';
+import { ipConfiable, verificarRateLimit } from './_rateLimit.js';
 
 function tokenValido(headerAuth = '') {
   const esperado = process.env.ADMIN_SECRET_TOKEN;
@@ -14,7 +14,7 @@ function tokenValido(headerAuth = '') {
 export default async function handler(req, res) {
   if (req.method !== 'GET') return res.status(405).json({ error: 'Método no permitido' });
 
-  const ip = (req.headers['x-forwarded-for'] || '').toString().split(',')[0].trim() || '0.0.0.0';
+  const ip = ipConfiable(req.headers);
   if (!verificarRateLimit(ip, 'admin', 10, 60_000)) {
     return res.status(429).json({ error: 'Demasiados intentos' });
   }

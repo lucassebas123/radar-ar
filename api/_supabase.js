@@ -1,6 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
 import { WebSocket as UndiciWebSocket } from 'undici';
-import ws from 'ws';
 
 export function getSupabaseAdmin() {
   if (!process.env.SUPABASE_URL || !process.env.SUPABASE_SERVICE_ROLE_KEY) {
@@ -11,7 +10,7 @@ export function getSupabaseAdmin() {
     process.env.SUPABASE_SERVICE_ROLE_KEY,
     {
       auth: { persistSession: false },
-      realtime: { transport: ws }
+      realtime: { transport: globalThis.WebSocket ?? UndiciWebSocket }
     }
   );
 }

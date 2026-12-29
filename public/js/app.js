@@ -36,16 +36,29 @@ const DEFAULT_FILTROS = {
   ocultar_gacetillas: true
 };
 
+function normalizarGuardados(raw) {
+  if (!Array.isArray(raw)) return [];
+  const ids = raw
+    .map(x => (x && typeof x === 'object' ? x.id : x))
+    .filter(id => id !== null && id !== undefined && String(id).trim() !== '');
+  return [...new Set(ids.map(String))].slice(0, 60);
+}
+
 const state = {
   tab: 'Historias',
   filtros: { ...DEFAULT_FILTROS },
   silenciados: cargarJson(STORAGE_MUTED, []),
-  guardados: cargarJson(STORAGE_SAVED, []),
+  guardados: normalizarGuardados(cargarJson(STORAGE_SAVED, [])),
+  guardadosDetalle: new Map(),
   presets: cargarJson(STORAGE_PRESETS, []),
   catalogo: { fuentes: [], jurisdicciones: [], categorias: [] },
   historiasRaw: [],
   historiasVisibles: [],
   historiaActiva: null,
+  pagina: 1,
+  limit: 25,
+  total: 0,
+  claveFiltros: '',
   kioscoMedioId: '',
   kioscoIncluirOpinion: false
 };
@@ -172,22 +185,25 @@ function badgeVerificacion(nivel) {
 }
 
 function estaGuardada(id) {
-  return state.guardados.some(h => h.id === id);
+  return state.guardados.some(x => String(x) === String(id));
 }
 
 function toggleGuardarHistoria(historia) {
-  if (!historia) return;
-  if (estaGuardada(historia.id)) {
-    state.guardados = state.guardados.filter(h => h.id !== historia.id);
+  if (!historia?.id) return;
+  const id = String(historia.id);
+  if (estaGuardada(id)) {
+    state.guardados = state.guardados.filter(x => String(x) !== id);
+    state.guardadosDetalle.delete(id);
   } else {
-    state.guardados = [historia, ...state.guardados.filter(h => h.id !== historia.id)].slice(0, 60);
+    state.guardados = [id, ...state.guardados.filter(x => String(x) !== id)].slice(0, 60);
+    state.guardadosDetalle.set(id, historia);
   }
   guardarJson(STORAGE_SAVED, state.guardados);
   actualizarContadoresGuardados();
   if (state.tab === 'Guardados') renderGuardados();
   if (state.tab === 'Historias') renderPortada();
-  if (state.historiaActiva?.id === historia.id) {
-    $('#btnGuardarModal').textContent = estaGuardada(historia.id) ? 'Guardada ✓' : 'Guardar';
+  if (String(state.historiaActiva?.id) === id) {
+    $('#btnGuardarModal').textContent = estaGuardada(id) ? 'Guardada ✓' : 'Guardar';
   }
 }
 
@@ -217,6 +233,8 @@ function leerFiltrosDesdeUrl() {
   state.filtros.solo_contrastadas = p.get('contrastadas') === '1';
   state.filtros.acceso_libre = p.get('libre') === '1';
   if (p.get('gacetillas') === '1') state.filtros.ocultar_gacetillas = false;
+  const pag = Math.floor(Number(p.get('page')) || 1);
+  state.pagina = Number.isFinite(pag) && pag > 0 ? Math.min(pag, 200) : 1;
 }
 
 function sincronizarUrl() {
@@ -235,6 +253,7 @@ function sincronizarUrl() {
   if (f.solo_contrastadas) p.set('contrastadas', '1');
   if (f.acceso_libre) p.set('libre', '1');
   if (!f.ocultar_gacetillas) p.set('gacetillas', '1');
+  if (state.pagina > 1) p.set('page', String(state.pagina));
   const qs = p.toString();
   const next = qs ? `${window.location.pathname}?${qs}` : window.location.pathname;
   window.history.replaceState(null, '', next);
@@ -269,7 +288,10 @@ function sincronizarControlesUI() {
   $('#fOcultarGacetillas').checked = f.ocultar_gacetillas;
 
   document.querySelectorAll('#barraCategorias .section-tab').forEach(btn => {
-    btn.classList.toggle('active', (btn.dataset.cat || '') === f.categoria);
+    const sel = (btn.dataset.cat || '') === f.categoria;
+    btn.classList.toggle('active', sel);
+    btn.setAttribute('aria-selected', String(sel));
+    btn.tabIndex = sel ? 0 : -1;
   });
 
   // Contar filtros avanzados activos
@@ -285,35 +307,21 @@ function sincronizarControlesUI() {
   badge.classList.toggle('hidden', avanzados === 0);
 }
 
-// ===== Filtros locales (sin paywall, rigor, medio, silenciados) =====
+// ===== Filtros locales (solo medios silenciados por el lector) =====
+// Rigor, medio, acceso libre, nivel, orden y window temporal se filtran en SQL
 function aplicarFiltrosLocales(historias) {
-  const f = state.filtros;
   const mutedSet = new Set(state.silenciados.map(Number));
+  if (!mutedSet.size) return historias;
 
   return historias
-    .map(h => {
-      const items = (h.historia_contenidos || []).filter(hc => {
+    .map(h => ({
+      ...h,
+      historia_contenidos: (h.historia_contenidos || []).filter(hc => {
         const fid = hc.contenidos?.fuentes?.id;
         return !mutedSet.has(Number(fid));
-      });
-      return { ...h, historia_contenidos: items };
-    })
-    .filter(h => {
-      if (!h.historia_contenidos.length) return false;
-      if (f.acceso_libre) {
-        const tieneLibre = h.historia_contenidos.some(hc => !hc.contenidos?.fuentes?.requiere_suscripcion);
-        if (!tieneLibre) return false;
-      }
-      if (f.rigor) {
-        const tieneRigor = h.historia_contenidos.some(hc => hc.contenidos?.fuentes?.nivel_rigor === f.rigor);
-        if (!tieneRigor) return false;
-      }
-      if (f.medio_id) {
-        const tieneMedio = h.historia_contenidos.some(hc => String(hc.contenidos?.fuentes?.id) === String(f.medio_id));
-        if (!tieneMedio) return false;
-      }
-      return true;
-    });
+      })
+    }))
+    .filter(h => h.historia_contenidos.length > 0);
 }
 
 function mediosUnicosDeHistoria(h) {
@@ -514,6 +522,20 @@ function renderTarjetaHistoria(h, idx) {
   `;
 }
 
+function renderPaginacion() {
+  const paginas = Math.max(1, Math.ceil(state.total / state.limit));
+  if (paginas === 1 && state.pagina <= 1) return '';
+  const desde = state.total ? (state.pagina - 1) * state.limit + 1 : 0;
+  const hasta = Math.min(state.pagina * state.limit, state.total);
+  return `
+    <nav class="paginacion" aria-label="Paginación de historias">
+      <button type="button" class="btn-ghost-sm" data-page="${state.pagina - 1}" ${state.pagina <= 1 ? 'disabled' : ''}>← Anterior</button>
+      <span>${desde}–${hasta} de ${state.total} historias · Página ${state.pagina} de ${paginas}</span>
+      <button type="button" class="btn-ghost-sm" data-page="${state.pagina + 1}" ${state.pagina >= paginas ? 'disabled' : ''}>Siguiente →</button>
+    </nav>
+  `;
+}
+
 function renderPortada() {
   const cont = $('#contenidoPortada');
   const resBar = $('#resumenResultados');
@@ -655,7 +677,19 @@ function renderPortada() {
     `;
   }
 
+  html += renderPaginacion();
   cont.innerHTML = html;
+
+  cont.querySelectorAll('[data-page]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const p = Number(btn.dataset.page);
+      if (Number.isInteger(p) && p >= 1 && p !== state.pagina) {
+        state.pagina = p;
+        cargarHistorias();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+    });
+  });
 
   cont.querySelectorAll('[data-open-idx]').forEach(el => {
     el.addEventListener('click', () => {
@@ -816,17 +850,41 @@ function renderContenidoModal(h, opts) {
 function renderBarraCategorias() {
   const cont = $('#barraCategorias');
   const items = [{ slug: '', nombre: 'Todas' }, ...state.catalogo.categorias];
-  cont.innerHTML = items.map(c => `
-    <button type="button" role="tab" class="section-tab ${(c.slug || '') === state.filtros.categoria ? 'active' : ''}" data-cat="${escapeHtml(c.slug)}">
-      ${escapeHtml(c.nombre)}
-    </button>
-  `).join('');
+  cont.innerHTML = items.map(c => {
+    const activo = (c.slug || '') === state.filtros.categoria;
+    return `
+      <button type="button" role="tab" aria-selected="${activo}" tabindex="${activo ? 0 : -1}"
+        class="section-tab ${activo ? 'active' : ''}" data-cat="${escapeHtml(c.slug)}">
+        ${escapeHtml(c.nombre)}
+      </button>
+    `;
+  }).join('');
 
-  cont.querySelectorAll('.section-tab').forEach(btn => {
-    btn.addEventListener('click', () => {
-      state.filtros.categoria = btn.dataset.cat || '';
-      cambiarTab('Historias');
-      cargarHistorias();
+  const tabs = Array.from(cont.querySelectorAll('.section-tab'));
+  const activar = btn => {
+    state.filtros.categoria = btn.dataset.cat || '';
+    tabs.forEach(t => {
+      const sel = t === btn;
+      t.classList.toggle('active', sel);
+      t.setAttribute('aria-selected', String(sel));
+      t.tabIndex = sel ? 0 : -1;
+    });
+    cambiarTab('Historias');
+    cargarHistorias();
+  };
+
+  tabs.forEach((btn, idx) => {
+    btn.addEventListener('click', () => activar(btn));
+    btn.addEventListener('keydown', e => {
+      let next = null;
+      if (e.key === 'ArrowRight') next = (idx + 1) % tabs.length;
+      else if (e.key === 'ArrowLeft') next = (idx - 1 + tabs.length) % tabs.length;
+      else if (e.key === 'Home') next = 0;
+      else if (e.key === 'End') next = tabs.length - 1;
+      if (next === null) return;
+      e.preventDefault();
+      activar(tabs[next]);
+      tabs[next].focus();
     });
   });
 }
@@ -952,11 +1010,22 @@ async function cargarNotasKiosco() {
 
   target.innerHTML = `<div class="empty-state"><p>Cargando publicaciones de ${escapeHtml(medio.nombre)}...</p></div>`;
 
-  const res = await fetch(
-    `/api/kiosco?fuente_id=${encodeURIComponent(medio.id)}&incluir_opinion=${state.kioscoIncluirOpinion ? 'true' : 'false'}`
-  );
-  const data = await res.json();
-  const notas = data.notas || [];
+  let notas = [];
+  try {
+    const res = await fetch(
+      `/api/kiosco?fuente_id=${encodeURIComponent(medio.id)}&incluir_opinion=${state.kioscoIncluirOpinion ? 'true' : 'false'}`
+    );
+    if (!res.ok) throw new Error(`Kiosco HTTP ${res.status}`);
+    const data = await res.json();
+    notas = data.notas || [];
+  } catch {
+    target.innerHTML = `<div class="empty-state"><h3>No se pudieron cargar las notas</h3><p>Verificá tu conexión e intentá nuevamente.</p></div>`;
+    $('#btnToggleOpinionKiosco')?.addEventListener('click', () => {
+      state.kioscoIncluirOpinion = !state.kioscoIncluirOpinion;
+      cargarNotasKiosco();
+    });
+    return;
+  }
 
   let html = `
     <div class="kiosco-feed-head">
@@ -1023,42 +1092,81 @@ function renderGuardados() {
   cont.innerHTML = `
     <div class="view-header">
       <h2>Tu lista de lectura (${state.guardados.length})</h2>
-      <p>Historias guardadas localmente en este dispositivo.</p>
+      <p>Se guardan solo los identificadores en este dispositivo; el contenido se recarga desde la edición vigente.</p>
     </div>
     <section class="story-grid">
-      ${state.guardados.map((h, i) => `
-        <article class="story-card">
-          <div class="card-top">
-            <div class="meta-row">
-              <span class="cat-label">${escapeHtml(h.categorias?.nombre || 'General')}</span>
-              <span>·</span>
-              <span>${escapeHtml(h.jurisdicciones?.nombre || 'Argentina')}</span>
+      ${state.guardados.map(id => {
+        const h = state.guardadosDetalle.get(id);
+        if (!h) {
+          return `
+            <article class="story-card">
+              <div class="card-top"><span class="cat-label">Historia #${escapeHtml(id)}</span></div>
+              <div class="empty-state"><p>Cargando historia...</p></div>
+            </article>
+          `;
+        }
+        return `
+          <article class="story-card">
+            <div class="card-top">
+              <div class="meta-row">
+                <span class="cat-label">${escapeHtml(h.categorias?.nombre || 'General')}</span>
+                <span>·</span>
+                <span>${escapeHtml(h.jurisdicciones?.nombre || 'Argentina')}</span>
+              </div>
+              <button type="button" class="btn-bookmark saved" data-del-saved="${escapeHtml(id)}">Quitar</button>
             </div>
-            <button type="button" class="btn-bookmark saved" data-del-saved="${i}">Quitar</button>
-          </div>
-          <div class="meta-row">${badgeVerificacion(h.nivel_verificacion)}</div>
-          <h3 class="story-title" data-open-saved="${i}">${escapeHtml(h.titulo_neutral)}</h3>
-          <div class="card-foot">
-            <span>${h.fuentes_independientes_n} fuente(s) · ${formatoFecha(h.ultima_actualizacion)}</span>
-            <button type="button" class="btn-compare-link" data-open-saved="${i}">Abrir comparador →</button>
-          </div>
-        </article>
-      `).join('')}
+            <div class="meta-row">${badgeVerificacion(h.nivel_verificacion)}</div>
+            <h3 class="story-title" data-open-saved="${escapeHtml(id)}">${escapeHtml(h.titulo_neutral)}</h3>
+            <div class="card-foot">
+              <span>${h.fuentes_independientes_n} fuente(s) · ${formatoFecha(h.ultima_actualizacion)}</span>
+              <button type="button" class="btn-compare-link" data-open-saved="${escapeHtml(id)}">Abrir comparador →</button>
+            </div>
+          </article>
+        `;
+      }).join('')}
     </section>
   `;
 
   cont.querySelectorAll('[data-open-saved]').forEach(el => {
-    el.addEventListener('click', () => abrirModalHistoria(state.guardados[Number(el.dataset.openSaved)]));
+    el.addEventListener('click', () => {
+      const h = state.guardadosDetalle.get(el.dataset.openSaved);
+      if (h) abrirModalHistoria(h);
+    });
   });
 
   cont.querySelectorAll('[data-del-saved]').forEach(btn => {
-    btn.addEventListener('click', () => toggleGuardarHistoria(state.guardados[Number(btn.dataset.delSaved)]));
+    btn.addEventListener('click', () => {
+      const h = state.guardadosDetalle.get(btn.dataset.delSaved) || { id: btn.dataset.delSaved };
+      toggleGuardarHistoria(h);
+    });
   });
+}
+
+async function hidratarGuardados() {
+  const faltantes = state.guardados.filter(id => !state.guardadosDetalle.has(id));
+  if (!faltantes.length) return;
+
+  for (let i = 0; i < faltantes.length; i += 5) {
+    const lote = faltantes.slice(i, i + 5);
+    await Promise.all(lote.map(async id => {
+      try {
+        const res = await fetch(`/api/historias?historia_id=${encodeURIComponent(id)}&limit=1`);
+        if (!res.ok) return;
+        const data = await res.json();
+        const h = (data.historias || [])[0];
+        if (h?.id != null) state.guardadosDetalle.set(String(h.id), h);
+      } catch {
+        // Sin detalle por ahora; se reintenta en la próxima visita
+      }
+    }));
+  }
+  if (state.tab === 'Guardados') renderGuardados();
 }
 
 // ===== Carga de datos =====
 async function cargarCatalogo() {
   const res = await fetch('/api/kiosco');
+  if (!res.ok) throw new Error(`Catálogo HTTP ${res.status}`);
   const data = await res.json();
   state.catalogo = {
     fuentes: data.fuentes || [],
@@ -1085,6 +1193,12 @@ async function cargarCatalogo() {
 }
 
 async function cargarHistorias() {
+  const clave = JSON.stringify([state.filtros, state.silenciados]);
+  if (clave !== state.claveFiltros) {
+    state.pagina = 1;
+    state.claveFiltros = clave;
+  }
+
   sincronizarControlesUI();
   sincronizarUrl();
   renderChipsActivos();
@@ -1101,26 +1215,40 @@ async function cargarHistorias() {
   if (f.hasta) params.set('hasta', f.hasta);
   if (f.horas) params.set('horas', f.horas);
   if (f.nivel) params.set('nivel', f.nivel);
+  if (f.rigor) params.set('rigor', f.rigor);
+  if (f.medio_id) params.set('medio_id', f.medio_id);
+  if (f.acceso_libre) params.set('acceso_libre', 'true');
   if (f.orden) params.set('orden', f.orden);
   if (f.solo_contrastadas) params.set('solo_contrastadas', 'true');
   if (f.ocultar_gacetillas) params.set('ocultar_gacetillas', 'true');
+  params.set('page', String(state.pagina));
+  params.set('limit', String(state.limit));
 
   try {
     const res = await fetch(`/api/historias?${params.toString()}`);
+    if (!res.ok) throw new Error(`Historias HTTP ${res.status}`);
     const data = await res.json();
     state.historiasRaw = data.historias || [];
     state.historiasVisibles = aplicarFiltrosLocales(state.historiasRaw);
+    state.total = Number(data.total) || state.historiasVisibles.length;
+    state.limit = Number(data.limit) || state.limit;
+    state.pagina = Number(data.page) || state.pagina;
+
+    for (const h of state.historiasRaw) {
+      if (estaGuardada(h.id)) state.guardadosDetalle.set(String(h.id), h);
+    }
 
     $('#alertaVeda').classList.toggle('hidden', !data.modo_veda);
 
     const ultimaIso = state.historiasRaw.reduce((max, h) => {
       return !max || new Date(h.ultima_actualizacion) > new Date(max) ? h.ultima_actualizacion : max;
     }, '');
-    $('#estadoEdicion').textContent = `${state.catalogo.fuentes.length} medios activos · ${ultimaIso ? `Actualizado ${tiempoRelativo(ultimaIso)}` : 'Edición al día'}`;
+    $('#estadoEdicion').textContent = `${state.catalogo.fuentes.length} medios activos · ${state.total} historias · ${ultimaIso ? `Actualizado ${tiempoRelativo(ultimaIso)}` : 'Edición al día'}`;
 
     renderTrending(state.historiasVisibles);
     renderPortada();
     renderFederal();
+    if (state.tab === 'Guardados') renderGuardados();
   } catch {
     cont.innerHTML = '<div class="empty-state"><h3>No se pudo cargar la edición</h3><p>Verificá tu conexión e intentá nuevamente.</p></div>';
   }
@@ -1142,7 +1270,10 @@ function cambiarTab(nombre) {
   document.querySelectorAll('.nav-btn').forEach(b => {
     b.classList.toggle('active', b.dataset.tab === nombre);
   });
-  if (nombre === 'Guardados') renderGuardados();
+  if (nombre === 'Guardados') {
+    renderGuardados();
+    hidratarGuardados();
+  }
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
@@ -1247,8 +1378,8 @@ function inicializarEventos() {
   });
 
   $('#btnCopiarHistoria').addEventListener('click', async () => {
-    if (!state.historiaActiva) return;
-    const url = `${window.location.origin}/?q=${encodeURIComponent(decodeEntities(state.historiaActiva.titulo_neutral).slice(0, 50))}`;
+    if (!state.historiaActiva?.id) return;
+    const url = `${window.location.origin}/?historia=${encodeURIComponent(state.historiaActiva.id)}`;
     try {
       await navigator.clipboard.writeText(url);
       $('#btnCopiarHistoria').textContent = 'Enlace copiado ✓';
@@ -1299,7 +1430,23 @@ function inicializarEventos() {
   });
 }
 
+async function abrirHistoriaPorPermermalink(id) {
+  if (!id || !/^\d+$/.test(String(id))) return;
+  try {
+    const res = await fetch(`/api/historias?historia_id=${encodeURIComponent(id)}&limit=1`);
+    if (!res.ok) return;
+    const data = await res.json();
+    const h = (data.historias || [])[0];
+    if (!h?.id) return;
+    state.guardadosDetalle.set(String(h.id), h);
+    abrirModalHistoria(h);
+  } catch {
+    // Permalink inaccesible: se mantiene la portada
+  }
+}
+
 (async () => {
+  const historiaParam = new URLSearchParams(window.location.search).get('historia');
   aplicarTema(localStorage.getItem(STORAGE_THEME) || 'papel');
   leerFiltrosDesdeUrl();
   actualizarContadoresGuardados();
@@ -1310,8 +1457,14 @@ function inicializarEventos() {
     cambiarTab('Transparencia');
   }
 
-  await cargarCatalogo();
+  try {
+    await cargarCatalogo();
+  } catch (err) {
+    console.error('[Radar AR] No se pudo cargar el catálogo:', err);
+  }
   await cargarHistorias();
+  if (historiaParam) await abrirHistoriaPorPermermalink(historiaParam);
+  if (state.guardados.length) hidratarGuardados();
 })();
 
 // ===== Navegación legal y acordeones =====

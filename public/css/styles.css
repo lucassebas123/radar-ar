@@ -1733,3 +1733,23 @@ details.legal-accordion summary:hover {
   flex-shrink: 0;
   border: 1px solid var(--border-strong);
 }
+
+/* ===== Paginación ===== */
+.paginacion {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-top: 28px;
+  padding: 14px 0;
+  border-top: 1px solid var(--border-hairline);
+  font-size: 0.82rem;
+  color: var(--ink-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.paginacion .btn-ghost-sm:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}

@@ -1,5 +1,8 @@
 import { getSupabaseAdmin } from './_supabase.js';
 
+const NIVELES_VALIDOS = new Set(['documentado', 'contrastado', 'fuente_unica']);
+const ORDENES_VALIDOS = new Set(['cobertura', 'recientes', 'medios']);
+
 function escaparLike(str = '') {
   return String(str)
     .trim()
@@ -9,8 +12,16 @@ function escaparLike(str = '') {
     .replace(/_/g, '\\_');
 }
 
+function enteroPositivo(valor) {
+  const num = Number(valor);
+  return Number.isFinite(num) && num > 0 ? Math.floor(num) : null;
+}
+
 export default async function handler(req, res) {
   if (req.method !== 'GET') return res.status(405).json({ error: 'Método no permitido' });
+
+  const modoVeda = process.env.MODO_VEDA_ELECTORAL === 'true';
+  if (modoVeda) res.setHeader('Cache-Control', 'no-store');
 
   try {
     const supabase = getSupabaseAdmin();
@@ -23,6 +34,9 @@ export default async function handler(req, res) {
       acceso_libre = 'false',
       desde = '',
       hasta = '',
+      horas = '',
+      nivel = '',
+      orden = 'cobertura',
       solo_contrastadas = 'false',
       ocultar_gacetillas = 'false',
       q = '',
@@ -30,35 +44,46 @@ export default async function handler(req, res) {
       limit = '25'
     } = req.query;
 
-    const modoVeda = process.env.MODO_VEDA_ELECTORAL === 'true';
-    const pageNum = Math.max(1, Number(page) || 1);
-    const limitNum = Math.min(50, Math.max(1, Number(limit) || 25));
+    const pageNum = Math.max(1, enteroPositivo(page) || 1);
+    const limitNum = Math.min(50, Math.max(1, enteroPositivo(limit) || 25));
     const offset = (pageNum - 1) * limitNum;
 
+    let desdeIso = desde ? `${desde}T00:00:00Z` : null;
+    const horasNum = Number(horas);
+    if (Number.isFinite(horasNum) && horasNum > 0 && horasNum <= 720) {
+      const desdeHoras = new Date(Date.now() - horasNum * 3600 * 1000).toISOString();
+      // Si ambos filtros están presentes, prevalece la ventana más restrictiva
+      desdeIso = desdeIso && desdeIso > desdeHoras ? desdeIso : desdeHoras;
+    }
+
     const { data: idsRows, error: errRpc } = await supabase.rpc('filtrar_historias_ids', {
-      p_historia_id: historia_id ? Number(historia_id) : null,
+      p_historia_id: enteroPositivo(historia_id),
       p_provincia: provincia || null,
       p_categoria_slug: categoria || null,
+      p_nivel: NIVELES_VALIDOS.has(nivel) ? nivel : null,
       p_rigor: ['A', 'B', 'C'].includes(rigor) ? rigor : null,
-      p_medio_id: medio_id ? Number(medio_id) : null,
+      p_medio_id: enteroPositivo(medio_id),
       p_acceso_libre: acceso_libre === 'true',
-      p_desde: desde ? `${desde}T00:00:00Z` : null,
+      p_desde: desdeIso,
       p_hasta: hasta ? `${hasta}T23:59:59Z` : null,
       p_solo_contrastadas: solo_contrastadas === 'true',
       p_ocultar_gacetillas: ocultar_gacetillas === 'true',
       p_modo_veda: modoVeda,
       p_query_escapada: q ? escaparLike(q) : null,
+      p_orden: ORDENES_VALIDOS.has(orden) ? orden : 'cobertura',
       p_limit: limitNum,
       p_offset: offset
     });
 
     if (errRpc) throw errRpc;
 
-    const ids = (idsRows || []).map(r => r.historia_id);
+    const ids = (idsRows || [])
+      .map(r => r.historia_id)
+      .filter(id => id !== null && id !== undefined);
     const total = Number(idsRows?.[0]?.total_encontradas || 0);
 
     if (!ids.length) {
-      return res.status(200).json({ modo_veda: modoVeda, total: 0, page: pageNum, limit: limitNum, historias: [] });
+      return res.status(200).json({ modo_veda: modoVeda, total, page: pageNum, limit: limitNum, historias: [] });
     }
 
     const { data: historias, error: errH } = await supabase

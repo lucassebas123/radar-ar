@@ -55,6 +55,30 @@ test('validarSalidaEditorial rechaza cifras inventadas, violacion Campillay y no
   assert.equal(ok.es_causa_penal_sin_condena, true);
 });
 
+test('validarSalidaEditorial exige >= 2 medios distintos en consenso_factico', () => {
+  const articulos = [
+    { id: 1, fuente_id: 10, titular: 'El presupuesto provincial se votó hoy', extracto_publico: 'La sesión trató el tema.' },
+    { id: 2, fuente_id: 10, titular: 'El presupuesto provincial se aprobó hoy', extracto_publico: 'La sesión trató el tema.' },
+    { id: 3, fuente_id: 11, titular: 'El presupuesto provincial se votó hoy', extracto_publico: 'La sesión trató el tema.' }
+  ];
+
+  const base = {
+    es_causa_penal_sin_condena: false,
+    titulo_neutral: 'Aprueban el presupuesto provincial en la sesión de hoy',
+    consenso_factico: [{ afirmacion: 'El presupuesto se votó en la sesión de hoy.', fuentes_ids: [1, 2] }],
+    diferencias_enfoque: [],
+    datos_exclusivos_o_discrepancias: []
+  };
+
+  assert.throws(() => validarSalidaEditorial(base, articulos), /un solo medio/);
+
+  const ok = validarSalidaEditorial({
+    ...base,
+    consenso_factico: [{ afirmacion: 'El presupuesto se votó en la sesión de hoy.', fuentes_ids: [1, 3] }]
+  }, articulos);
+  assert.equal(ok.consenso_factico[0].fuentes_ids.length, 2);
+});
+
 test('calcularFuentesIndependientes colapsa replicas del mismo grupo o texto', () => {
   const res = calcularFuentesIndependientes([
     { id: 1, fuente_id: 10, grupo_empresarial: 'G1', nivel_rigor: 'B', shingles_hashes: ['a', 'b', 'c', 'd'] },

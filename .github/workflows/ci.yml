@@ -1,0 +1,23 @@
+name: CI Radar AR
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  validar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+      - run: npm ci
+      - name: Tests de seguridad y editoriales
+        run: npm test
+      - name: Verificar sintaxis de APIs y worker
+        run: |
+          for f in api/*.js worker/src/*.js worker/src/*/*.js; do node --check "$f"; done

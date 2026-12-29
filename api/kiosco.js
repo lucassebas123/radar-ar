@@ -7,7 +7,11 @@ export default async function handler(req, res) {
     const supabase = getSupabaseAdmin();
     const { fuente_id = '', incluir_opinion = 'false' } = req.query;
 
-    const [{ data: fuentes }, { data: jurisdicciones }, { data: categorias }] = await Promise.all([
+    const [
+      { data: fuentes, error: errFuentes },
+      { data: jurisdicciones, error: errJurisdicciones },
+      { data: categorias, error: errCategorias }
+    ] = await Promise.all([
       supabase.from('fuentes')
         .select('id, nombre, nivel_rigor, tipo_fuente, dominio, jurisdiccion_sede_id, requiere_suscripcion')
         .eq('activa', true)
@@ -15,6 +19,9 @@ export default async function handler(req, res) {
       supabase.from('jurisdicciones').select('*').order('nombre'),
       supabase.from('categorias').select('*').order('nombre')
     ]);
+    if (errFuentes || errJurisdicciones || errCategorias) {
+      throw errFuentes || errJurisdicciones || errCategorias;
+    }
 
     let notas = [];
     if (fuente_id) {
@@ -27,7 +34,8 @@ export default async function handler(req, res) {
         .limit(40);
 
       if (incluir_opinion !== 'true') qNotas = qNotas.neq('tipo_pieza', 'opinion');
-      const { data } = await qNotas;
+      const { data, error: errNotas } = await qNotas;
+      if (errNotas) throw errNotas;
       notas = data || [];
     }
 

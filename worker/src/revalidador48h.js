@@ -1,7 +1,7 @@
 import 'dotenv/config';
 import { createClient } from '@supabase/supabase-js';
 import { WebSocket as UndiciWebSocket } from 'undici';
-import { fetchSeguro, verificarRobotsTxt } from './security/ssrfGuard.js';
+import { fetchSeguro } from './security/ssrfGuard.js';
 import { calcularFuentesIndependientes } from './editorial/filtrosCalidad.js';
 
 const supabase = createClient(
@@ -28,30 +28,45 @@ async function recalcularHistoria(historiaId) {
     }));
 
   if (vivos.length === 0) {
-    await supabase.from('historias').update({ estado: 'dada_de_baja' }).eq('id', historiaId);
-    await supabase.from('analisis_comparativos').delete().eq('historia_id', historiaId);
+    const { error: errBaja } = await supabase
+      .from('historias')
+      .update({ estado: 'dada_de_baja' })
+      .eq('id', historiaId);
+    if (errBaja) throw errBaja;
+
+    const { error: errAnalisis } = await supabase
+      .from('analisis_comparativos')
+      .delete()
+      .eq('historia_id', historiaId);
+    if (errAnalisis) throw errAnalisis;
     return;
   }
 
   const eco = calcularFuentesIndependientes(vivos);
   for (const c of vivos) {
-    await supabase
+    const { error: errReplica } = await supabase
       .from('historia_contenidos')
       .update({ es_replica: eco.mapaReplicas.get(c.id) || false })
       .eq('historia_id', historiaId)
       .eq('contenido_id', c.id);
+    if (errReplica) throw errReplica;
   }
 
-  await supabase.from('historias').update({
+  const { error: errHistoria } = await supabase.from('historias').update({
     cantidad_medios: vivos.length,
     fuentes_independientes_n: eco.independientes,
     nivel_verificacion: eco.nivelVerificacion,
     es_gacetilla_masiva: eco.esGacetillaMasiva,
     es_encuesta_electoral: vivos.some(c => c.es_encuesta_electoral)
   }).eq('id', historiaId);
+  if (errHistoria) throw errHistoria;
 
   if (eco.independientes < 2) {
-    await supabase.from('analisis_comparativos').delete().eq('historia_id', historiaId);
+    const { error: errAnalisis } = await supabase
+      .from('analisis_comparativos')
+      .delete()
+      .eq('historia_id', historiaId);
+    if (errAnalisis) throw errAnalisis;
   }
 }
 
@@ -71,33 +86,36 @@ async function revalidar() {
 
   for (const nota of notas || []) {
     try {
-      const robots = await verificarRobotsTxt(nota.url_original);
-      if (!robots.permitido) continue;
-
+      // La verificación de bajas en origen no depende de permisos de rastreo (robots.txt)
       const res = await fetchSeguro(nota.url_original, { method: 'HEAD' });
+      await res.body?.cancel();
       if (res.status === 404 || res.status === 410) {
-        await supabase
+        const { error: errUpdate } = await supabase
           .from('contenidos')
           .update({ estado_origen: 'eliminado_en_origen' })
           .eq('id', nota.id);
+        if (errUpdate) throw errUpdate;
 
-        await supabase.rpc('priv_registrar_auditoria', {
+        const { error: errAuditoria } = await supabase.rpc('priv_registrar_auditoria', {
           p_tipo_evento: 'baja_por_404_medio',
           p_fuente_id: nota.fuente_id,
           p_contenido_id: nota.id,
           p_detalle: { http_status: res.status, url: nota.url_original }
         });
+        if (errAuditoria) throw errAuditoria;
 
-        const { data: rels } = await supabase
+        const { data: rels, error: errRels } = await supabase
           .from('historia_contenidos')
           .select('historia_id')
           .eq('contenido_id', nota.id);
+        if (errRels) throw errRels;
 
         for (const r of rels || []) historiasAfectadas.add(r.historia_id);
         bajas++;
       }
-    } catch {
-      // Error temporal de red: no dar de baja
+    } catch (err) {
+      // Error temporal de red: no dar de baja, pero registrar en logs del cron
+      console.warn(`[Revalidador] No se pudo verificar contenido ${nota.id}: ${err.message}`);
     }
   }
 
